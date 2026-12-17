@@ -8,7 +8,7 @@ import java.util.zip.CRC32;
 final class RaidCodec {
     private static final int FORMAT=0x52414901, MAX=16*1024*1024;
     private static final Set<Class<?>> TYPES=Set.of(Raid.class,RaidRoute.class,RaidFight.class,
-            RaidItem.class,ArrayList.class,Random.class,Integer.class,Number.class,String.class);
+            RaidItem.class,City.class,ArrayList.class,Random.class,Integer.class,Number.class,String.class);
     static byte[] encode(Raid state)throws IOException{
         var buffer=new ByteArrayOutputStream();
         try(var data=new DataOutputStream(buffer)){
@@ -40,7 +40,10 @@ final class RaidCodec {
                 while(c.isArray())c=c.getComponentType();
                 return c.isPrimitive()||TYPES.contains(c)?ObjectInputFilter.Status.ALLOWED:ObjectInputFilter.Status.REJECTED;
             });
-            if(in.readObject() instanceof Raid r&&(!r.active||r.route!=null&&r.route.r==r))return r;
+            if(in.readObject() instanceof Raid r&&(!r.active||r.route!=null&&r.route.r==r)){
+                if(r.city==null)r.city=new City();
+                return r;
+            }
             throw new IOException("远征记录不完整");
         }catch(ClassNotFoundException e){throw new IOException(e);}
     }

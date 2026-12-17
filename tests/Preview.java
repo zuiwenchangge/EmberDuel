@@ -119,7 +119,7 @@ public class Preview {
         check(ui.d.enemy.HP==36&&ui.d.hero.HP==150&&ui.d.hero.mp==40);
         ui.key(KeyEvent.VK_3);check(ui.card==1);
         ui.tick(1250);check(ui.d.round==2&&ui.d.hero.HP<150);
-        ui.key(KeyEvent.VK_2);ui.tick(800);check(ui.screen==WIN);snap("win",960);
+        ui.key(KeyEvent.VK_2);ui.tick(800);check(ui.acting);ui.tick(400);check(ui.screen==WIN);snap("win",960);
         check(ui.d.hero.mp==45);
         ui.key(KeyEvent.VK_ENTER);check(ui.screen==ROUTE);snap("fork",960);
         clickButton(40);check(ui.tower.phase()==Tower.Phase.EVENT);snap("event",960);

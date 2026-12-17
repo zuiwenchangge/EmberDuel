@@ -61,15 +61,21 @@ public class HomeIT {
         check(!ui.raid.cardOpen&&ui.raid.homeVault&&store.readRaid().revision()==2);
         tap(RaidView.OPEN);check(ui.raid.battle());escape();
         check(ui.screen==HOME&&store.readRaid().revision()==2);
-        frame(960);ui.key(KeyEvent.VK_DOWN);check(ui.focus==RaidView.OPEN);
+        frame(960);check(ui.buttons.containsKey(59));
+        ui.key(KeyEvent.VK_DOWN);check(ui.focus==11);
+        ui.key(KeyEvent.VK_DOWN);check(ui.focus==RaidView.OPEN);
         ui.key(KeyEvent.VK_ENTER);awaitForm(ui);check(ui.raid.battle());escape();
         store.write(AUTO,0,SaveGame.capture(SaveTest.sample(name,7)));
         tap(7);check(ui.screen==LOGIN);
         SaveTest.login(db,name);ui.reduced=true;
-        snap("home-continue",1440);
-        tap(59);check(ui.screen==ROUTE&&ui.d.wins==7);
+        // 旧版本可以同时存在两种进度。首次选择之前不写回任意一边。
+        tap(59);escape();
+        check(store.readRaid().revision()==2&&store.read().get(AUTO).revision()==1);
+        tap(11);tap(HomeView.CONFIRM);check(ui.screen==ROUTE&&ui.d.wins==7);
         escape();check(ui.screen==MENU);tap(HomeView.RETURN);
         check(ui.screen==HOME&&ui.d==null);
+        snap("home-continue",1440);
+        tap(59);check(ui.screen==ROUTE&&ui.d.wins==7);
         System.out.println("PASS home, saves, mode selection, vault isolation, career, catalog, settings and return");
     }
     public static void main(String[] args)throws Exception{

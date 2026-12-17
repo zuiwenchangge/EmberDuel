@@ -17,7 +17,8 @@ final class RaidBattle {
 
     RaidBattle(Graphics2D g,RaidView v,Art art){
         this.g=g;this.v=v;this.art=art;
-        p=v.paint;r=v.r;f=r.route.fight;
+        p=v.paint;r=v.motion==null?v.r:v.motion.scene;
+        f=v.motion==null?r.route.fight:v.motion.visible();
     }
     void draw(){
         rect(g,grad(440,alpha(NIGHT,0),365,alpha(c(0x050a14),.94)),0,440,1440,370);
@@ -55,20 +56,16 @@ final class RaidBattle {
         text(g,r.talent(),74+g.getFontMetrics(font(UI,17)).stringWidth(r.talent())/2,97,UI,17,BONE);
     }
     private void fighters(){
-        double t=v.ui.reduced?0:Math.max(0,1-(v.ui.clock-v.changed)/460.);
-        int shake=(int)(Math.sin(t*8)*t*15);
-        int hero=new int[]{0,6,7}[r.job],enemy=Duel.sprite(f.foe);
-        boolean casting=v.dealt>0&&t>.38, counter=v.taken>0&&t>.38;
-        for(int x:new int[]{335,1105}){
-            glow(g,x,349,240,alpha(x==335?ICE:CORAL,.16));
-            fill(g,alpha(Color.BLACK,.36),new Ellipse2D.Double(x-109,455,218,25));
+        for(int x:new int[]{335,1105})glow(g,x,349,240,alpha(x==335?ICE:CORAL,.16));
+        if(v.motion==null){
+            art.attacks[r.job].idle(g,335,472,315);
+            art.monsters[f.foe].draw(g,1105,472,294,0,false,false,false,false);
         }
-        p.sprite(casting?art.attack[hero]:counter?art.hurt[hero]:art.bodies[hero],335+(counter?shake:0),472,474,315);
-        p.sprite(casting?art.hurt[enemy]:counter?art.attack[enemy]:art.bodies[enemy],1105+(casting?shake:0),472,474,294);
-        if(t>0){
-            if(v.dealt>0)text(g,"−"+v.dealt,983,199+(int)(t*94),NUM,52,CORAL);
-            if(v.taken!=0)text(g,(v.taken>0?"−":"+")+Math.abs(v.taken),433,209+(int)(t*94),NUM,52,v.taken>0?CORAL:ICE);
-        }
+        if(f.hp>0&&f.enemyHp>0)intent();
+        health(335,HeroSelect.NAMES[r.job]+" · "+Raid.JOBS[r.job],f.hp,r.maxHp,f.shield,f.powers());
+        health(1105,r.route.hidden?City.BOSS[r.map]:Duel.foeName(f.foe),f.enemyHp,f.enemyMax,f.enemyShield,f.status().replaceFirst("^盾[0-9]+ *",""));
+    }
+    private void intent(){
         String intent=f.intent().split(" · ")[0];
         boolean attack=f.incoming()>0;
         int w=Math.max(161,g.getFontMetrics(font(UI,21)).stringWidth(intent)+79);
@@ -78,8 +75,6 @@ final class RaidBattle {
         icon(g,intent.contains("防御")?"shield":"sword",1135-w/2,110,1.18,attack?CORAL:ICE);
         text(g,intent,1123,110,UI,21,BONE);
         text(g,"预计受到 "+f.incoming()+" 点伤害",1105,153,UI,17,attack?CORAL:ICE);
-        health(335,HeroSelect.NAMES[r.job]+" · "+Raid.JOBS[r.job],f.hp,r.maxHp,f.shield,f.powers());
-        health(1105,Duel.foeName(f.foe),f.enemyHp,f.enemyMax,f.enemyShield,f.status().replaceFirst("^盾[0-9]+ *",""));
     }
     private void health(int x,String who,int hp,int max,int shield,String state){
         text(g,who,x,492,UI,19,BONE);
@@ -138,10 +133,11 @@ final class RaidBattle {
         text(g,"空格",1319,683,UI,16,BONE);
     }
     private void hand(){
-        int n=f.hand.size(),hover=v.ui.focus-FIRST;
+        int n=f.hand.size(),hover=v.motion==null?v.ui.focus-FIRST:-1;
         double gap=Math.min(176,752./Math.max(1,n-1));
         // 抬起后仍使用原扇面的位置判定点击，避免相邻手牌反复争夺焦点。
         for(int i=0;i<n;i++){
+            if(v.motion!=null&&f==v.motion.before&&i==v.motion.slot)continue;
             double offset=(i-(n-1)/2.)*gap,angle=offset*.00048;
             int x=720+(int)offset,y=609+(int)(offset*offset*.00018);
             var q=(Graphics2D)g.create();

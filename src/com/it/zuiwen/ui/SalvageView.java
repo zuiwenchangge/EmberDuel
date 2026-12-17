@@ -51,7 +51,7 @@ final class SalvageView {
     String hint(){
         if(!message.isBlank())return message;
         if(grid())return packed?"拖拽移动或交换同形物品   ·   R 旋转   ·   放入保险箱后无法使用":"旧行囊缺少连续空间，请在背包页移出部分物品";
-        if(room())return "免费搜索剩余 "+v.r.route.freeSearches()+" 次    ·    额外搜索 +5 威胁    ·    强开另加 15 威胁";
+        if(room())return "免费搜索剩余 "+v.r.route.freeSearches()+" 次    ·    "+(v.r.route.bonusSearch()?"本局可免一次超额威胁":"额外搜索 +5 威胁")+"    ·    强开另加 15 威胁";
         return v.r.note;
     }
     void begin(){
@@ -62,7 +62,7 @@ final class SalvageView {
     int length(int n){
         int len=0;
         for(int i=0;i<n;i++)len+=tier(v.r.route.find(i))>=4?960:580;
-        return len;
+        return v.r.city.has(2,v.r.map)?len*95/100:len;
     }
     private void reveal(){
         if(shown==0||tier(v.r.route.find(shown))>tier(v.r.route.find(pick)))pick=shown;

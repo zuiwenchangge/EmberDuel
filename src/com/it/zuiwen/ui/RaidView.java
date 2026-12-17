@@ -12,7 +12,7 @@ import static com.it.zuiwen.ui.Sound.Cue.*;
 final class RaidView {
     static final int OPEN=138,BACK=201,BAG=202,ABANDON=203,YES=204,NO=205,PREV=206,NEXT=207,
             GUIDE=208,RELOAD=209,LOCATE=210,DECK=211, GROUP=300, NODE=400,DECK_CARD=500,FIRST=1000;
-    static final int PICK_HERO=220,VAULT=221,CHANGE_CARD=222,TAKE_CARD=223,LIBRARY=224,
+    static final int PICK_HERO=220,VAULT=221,CHANGE_CARD=222,TAKE_CARD=223,LIBRARY=224,PACK_DONE=225,
             ITEM=230,DROP=250,PER_PAGE=12;
     enum Step { HERO, STARTER, PACK, STORAGE }
     Step step=Step.HERO;
@@ -22,6 +22,8 @@ final class RaidView {
     final GamePanel ui;
     final RaidPaint paint;
     final SalvageView salvage;
+    final CityView city=new CityView(this);
+    boolean cityOpen;
     private GamePanel.Screen origin;
     private SaveStore db;
     Raid r;
@@ -33,21 +35,32 @@ final class RaidView {
     int page,limit=8;
     int mapOffset;
     long changed;
-    int dealt,taken;
+    CombatMotion motion;
+    void tickMotion(long dt){
+        if(motion!=null&&motion.advance(dt,ui.sound)){
+            motion=null;
+            ui.buttons.clear();ui.focus=-1;
+        }
+    }
     final ArrayList<RaidAction> actions=new ArrayList<>();
     final ArrayList<String> groups=new ArrayList<>();
     RaidAction pending;
     int pendingId;
     RaidView(GamePanel ui,Art art){this.ui=ui;paint=new RaidPaint(this,art);salvage=new SalvageView(this,art);}
 
+    void openCity(SaveStore store){
+        city.reset();
+        open(store,true,true);
+    }
     void open(SaveStore store){
-        open(store,false);
+        open(store,false,false);
     }
     void openVault(SaveStore store,boolean cards){
         library=cards;
-        open(store,true);
+        open(store,true,false);
     }
-    private void open(SaveStore store,boolean vault){
+    private void open(SaveStore store,boolean vault,boolean visitCity){
+        cityOpen=visitCity;
         homeVault=vault;
         origin=ui.screen;db=store;
         ui.showScreen(GamePanel.Screen.RAID);
@@ -68,7 +81,7 @@ final class RaidView {
             }
             protected void done(){
                 ui.busy=false;
-                try{r=get();revision=ver;reset();refresh();}
+                try{r=get();revision=ver;ui.journal.observeRaid(r,revision);reset();refresh();}
                 catch(Exception e){fail(e);}
             }
         }.execute();
@@ -77,7 +90,7 @@ final class RaidView {
         ui.buttons.clear();ui.focus=-1;ui.repaint();
     }
     private void reset(){
-        cardOpen=inventory=guide=false;group="";page=dealt=taken=0;
+        cardOpen=inventory=guide=false;group="";page=0;motion=null;
         step=homeVault?Step.STORAGE:Step.HERO;selected=prize=0;
         filter.reset();
     }
@@ -95,6 +108,7 @@ final class RaidView {
     }
     private ArrayList<RaidAction> choices(Raid model){
         var all=new ArrayList<RaidAction>();
+        if(cityOpen)return city.actions(model);
         if(model.active&&!inventory){
             var m=model.route;
             if(m.searching()&&m.remaining()>0)m.searchChoices(all,Math.min(salvage.pick,m.remaining()-1));
@@ -117,6 +131,10 @@ final class RaidView {
     }
     void refresh(){
         mapOffset=0;
+        if(cityOpen){
+            actions.clear();groups.clear();supplies.clear();
+            actions.addAll(city.actions(r));city.refresh();invalidate();return;
+        }
         // 远征中从主页查仓库，完全隔离局内动作、战斗快捷键和搜索动画。
         if(homeVault&&r.active){
             actions.clear();groups.clear();
@@ -148,6 +166,11 @@ final class RaidView {
         step=next;selected=page=0;refresh();
     }
     void pageBy(int delta){
+        if(motion!=null)return;
+        if(cityOpen){
+            if(!ui.busy&&r!=null&&pending==null&&error.isEmpty())city.pageBy(delta);
+            return;
+        }
         if(deckOpen){
             if(deckIndex>=0){
                 deckIndex=Math.floorMod(deckIndex+delta,r.deck.size());
@@ -166,7 +189,12 @@ final class RaidView {
         page=to;invalidate();
     }
     void key(int k){
-        if(ui.busy)return;
+        if(ui.busy||motion!=null)return;
+        if(cityOpen&&pending==null&&r!=null){
+            if(k==KeyEvent.VK_ESCAPE)click(BACK);
+            else if(error.isEmpty())city.key(k);
+            return;
+        }
         if(k==KeyEvent.VK_D){click(DECK);return;}
         if(deckOpen){
             if(k==KeyEvent.VK_ESCAPE)click(BACK);
@@ -213,7 +241,8 @@ final class RaidView {
         }
     }
     void click(int id){
-        if(ui.busy)return;
+        if(ui.busy||motion!=null)return;
+        if(id==PACK_DONE&&step==Step.STORAGE&&!homeVault)id=BACK;
         // 仅切换视图，保留地图滚动、战利品选择与行囊页，不重建远征动作。
         if(deckOpen){
             if(id==DECK||id==BACK){
@@ -253,14 +282,29 @@ final class RaidView {
                 show(switch(step){case STORAGE->Step.PACK;case PACK->Step.STARTER;default->Step.HERO;});
                 return;
             }
-            ui.showScreen(origin);r=null;db=null;actions.clear();supplies.clear();homeVault=false;return;
+            // 选角页按 E 进入远征后，不能带着进行中的远征返回爬塔配点流程。
+            if(origin==GamePanel.Screen.JOBS&&r!=null&&r.active)origin=GamePanel.Screen.HOME;
+            ui.showScreen(origin);r=null;db=null;actions.clear();supplies.clear();homeVault=cityOpen=false;return;
         }
         if(id==RELOAD){load();return;}
         if(id==LOCATE&&onMap()){mapOffset=0;invalidate();return;}
         if(r==null)return;
         if(homeVault&&id==OPEN){
-            homeVault=false;
+            if(ui.confirmRaidEntry())return;
+            homeVault=false;cityOpen=false;
             load();
+            return;
+        }
+        if(cityOpen){
+            if(error.isEmpty())city.click(id);
+            return;
+        }
+        if(id==CityView.EXHIBIT&&homeVault&&!r.active&&selected<supplies.size()){
+            var item=supplies.get(selected);
+            if(item.kind.equals("treasure")&&item.code>0&&item.code<=21){
+                city.reset();city.section=(item.code-1)%3;city.index=(item.code-1)/3;
+                cityOpen=true;refresh();
+            }
             return;
         }
         if(!homeVault&&salvage.handle(id))return;
@@ -329,11 +373,18 @@ final class RaidView {
     private void submit(int id){submit(id,null);}
     private void submit(int id,java.util.function.Consumer<Raid> movement){
         error="";
+        if(battle()&&id>=FIRST&&!ui.reduced){
+            motion=new CombatMotion(r,id-FIRST);
+            ui.sound.play(PLAY);
+        }
         ui.busy=true;invalidate();
         // 只对副本执行动作。保存失败时保留旧状态，重试同一动作仍受数据库版本约束。
         new SwingWorker<Raid,Void>(){
+            RaidFight resolved;
             protected Raid doInBackground()throws Exception{
                 Raid copy=RaidCodec.decode(RaidCodec.encode(r));
+                // 结算可能清空 route 或 fight，保留副本上的最终数值供演出使用。
+                if(copy.active)resolved=copy.route.fight;
                 boolean validBefore=RaidGrid.arrange(copy,false);
                 if(movement!=null)movement.accept(copy);
                 else if(id==ABANDON)copy.finish(false);
@@ -345,7 +396,8 @@ final class RaidView {
                 }
                 if(!RaidGrid.arrange(copy,false)&&validBefore)
                     throw new IllegalArgumentException("物品形状无法放入，请调整行囊或腾出空间。");
-                db.writeRaid(revision,RaidCodec.encode(copy));
+                if(copy.active&&!r.active)ui.journal.depart(revision,copy);
+                else db.writeRaid(revision,RaidCodec.encode(copy));
                 return copy;
             }
             protected void done(){
@@ -357,8 +409,8 @@ final class RaidView {
                     boolean transition=next.active!=r.active;
                     boolean won=before!=null&&after==null&&next.active;
                     boolean searched=salvage.room()&&r.route.remaining()==0&&next.active&&next.route.searching()&&next.route.remaining()>0;
-                    dealt=before!=null&&after!=null?before.enemyHp-after.enemyHp:0;
-                    taken=before!=null&&after!=null?before.hp-after.hp:0;
+                    int dealt=before!=null&&after!=null?before.enemyHp-after.enemyHp:0;
+                    int taken=before!=null&&after!=null?before.hp-after.hp:0;
                     var cue=transition?(next.active?DEAL:next.escapes>r.escapes?WIN:LOSE):
                             won?WIN:after!=null&&before==null?TOLL:dealt>0?CUT:taken>0?HURT:taken<0?HEAL:
                             after!=null?GUARD:next.active&&!inventory&&next.route.found()!=null?CHIMES:PLAY;
@@ -370,11 +422,14 @@ final class RaidView {
                         cardOpen=actions.get(id-FIRST).label().equals("鉴定封印牌");
                         if(cardOpen&&filter.type==5)filter.type=0;
                     }
+                    if(cityOpen)city.receipt(next);
                     r=next;revision++;changed=ui.clock;
-                    if(searched)salvage.begin();
+                    ui.journal.observeRaid(r,revision);
+                    if(motion!=null)motion.resolve(resolved);
+                    else if(searched)salvage.begin();
                     else ui.sound.play(salvage.room()?PLAY:cue);
                     refresh();
-                }catch(Exception e){fail(e);}
+                }catch(Exception e){motion=null;fail(e);}
             }
         }.execute();
     }

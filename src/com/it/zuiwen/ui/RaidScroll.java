@@ -218,7 +218,12 @@ final class RaidScroll {
         Shape face=cut(18,9,59,59,12),clip=g.getClip();
         g.clip(face);g.drawImage(art.avatars[r.job],18,9,59,59,null);g.setClip(clip);
         line(g,GOLD,1.8f,face);
-        text(g,NAMES[r.job],130,37,NUM,21,BONE);
+        boolean titled=r.city.complete(r.map);
+        text(g,NAMES[r.job],130,titled?25:37,NUM,21,BONE);
+        if(titled){
+            if(!ui.reduced)glow(g,132,54,48,alpha(GOLD,.25+.12*Math.sin(ui.clock/400.)));
+            text(g,City.TITLE[r.map],132,54,KAI,17,GOLD);
+        }
         icon(g,"heart",207,38,1,GOLD);
         text(g,r.hp+" / "+r.maxHp,282,37,UI,21,r.hp*3<=r.maxHp?c(0xff8870):BONE);
         g.drawImage(art.wares[7],357,19,38,38,null);

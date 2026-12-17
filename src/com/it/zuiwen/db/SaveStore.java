@@ -11,8 +11,15 @@ public interface SaveStore {
     record Data(String job,int chapter,int floor,int wins,byte[] payload) {}
     record Entry(long revision,LocalDateTime updated,byte[] payload) {}
     record RaidEntry(long revision,byte[] payload) {}
-    default RaidEntry readRaid()throws SQLException{throw new SQLException("当前账号不支持远征");}
+    default RaidEntry readRaid()throws SQLException{return null;}
     default void writeRaid(long expected,byte[] payload)throws SQLException{throw new SQLException("当前账号不支持远征");}
+    default void depart(long expected,byte[] payload,long autoRevision)throws SQLException{
+        writeRaid(expected,payload);
+    }
+    default List<Career.Badge> commitAuto(long expected,Data data,List<Career.Progress> progress,
+                                        Map<String,Integer> entries,long raidRevision)throws SQLException{
+        return commit(Slot.AUTO,expected,data,progress,entries);
+    }
     Map<Slot,Entry> read() throws SQLException;
     void write(Slot slot,long expected,Data data) throws SQLException;
     default List<Career.Badge> commit(Slot slot,long expected,Data data,List<Career.Progress> progress,Map<String,Integer> entries)throws SQLException{

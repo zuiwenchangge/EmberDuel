@@ -266,6 +266,11 @@ public class ConsoleApp {
         Tower tower=null;
         try{
             book.refresh(true);
+            if(book.raiding()){
+                System.out.println("卡牌远征仍在进行。放弃将按阵亡结算，保险箱与投保装备保留。");
+                if(number("1 放弃远征并进入经典爬塔  0 保留远征并返回：",0,1)==0)return;
+                book.abandonRaid();
+            }
             if(book.exists(Slot.AUTO)||book.exists(Slot.MANUAL)){
                 for(Slot slot:Slot.values()){
                     Tower t=book.preview(slot);

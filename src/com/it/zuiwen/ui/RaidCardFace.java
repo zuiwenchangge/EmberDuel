@@ -138,6 +138,9 @@ final class RaidCardFace {
             case 25 -> "冻结敌人后\n下回合开始时\n获得8点护盾";
             case 26 -> "恢复6点生命\n本场战斗限用一次";
             case 27 -> hit+"\n恢复3点生命\n本场战斗限用一次";
+            case 30 -> hit+"\n获得5点护盾";
+            case 31 -> hit+"\n施加3层中毒";
+            case 32 -> hit+"\n点燃目标2回合";
             case 29 -> "诅咒 · 无法打出\n可在商店移除";
             default -> RaidCards.desc(code);
         };

@@ -80,8 +80,13 @@ final class RaidPaint {
         g.drawImage(im,x-sw/2,base-sh,sw,sh,null);
     }
     void draw(Graphics2D canvas){
+        if(v.motion!=null){
+            animate(canvas,v.motion);
+            return;
+        }
         g=canvas;r=v.r;
-        if(v.deckOpen)RaidDeck.draw(g,v,art);
+        if(v.cityOpen&&r!=null)v.city.draw(g,art);
+        else if(v.deckOpen)RaidDeck.draw(g,v,art);
         else if(v.selecting())HeroSelect.draw(g,ui,v);
         else if(r!=null&&(v.homeVault||!r.active||v.spoils()))new RaidLobby(g,v,art).draw();
         else drawScene();
@@ -97,6 +102,30 @@ final class RaidPaint {
             label(r==null?"正在读取远征记录…":"保存中",r==null?720:97,r==null?407:767,360,20,GOLD);
         }
         g=null;r=null;
+    }
+    // 动作开始和命中时各绘制一次静态层。中间帧只绘制角色、特效与飘字。
+    private void animate(Graphics2D canvas,CombatMotion motion){
+        double scale=Math.min(2,canvas.getTransform().getScaleX());
+        int w=Math.max(1,(int)Math.round(1440*scale)),h=Math.max(1,(int)Math.round(810*scale));
+        if(motion.backdrop==null||motion.backdrop.getWidth()!=w||motion.backdrop.getHeight()!=h){
+            motion.backdrop=new BufferedImage(w,h,BufferedImage.TYPE_INT_RGB);
+            motion.painted=null;
+        }
+        if(motion.painted!=motion.visible()){
+            g=motion.backdrop.createGraphics();
+            g.scale(w/1440.,h/810.);
+            g.setRenderingHints(canvas.getRenderingHints());
+            r=motion.scene;
+            SceneCache.draw(g,art.stages[r.map],0,0,1440,810);
+            rect(g,grad(0,alpha(INK,.52),810,alpha(INK,.2)),0,0,1440,810);
+            new RaidBattle(g,v,art).draw();
+            g.dispose();g=null;r=null;
+            motion.painted=motion.visible();
+            ui.buttons.clear();
+        }
+        canvas.drawImage(motion.backdrop,0,0,1440,810,null);
+        motion.playedCard(canvas,this);
+        motion.draw(canvas,art);
     }
     private void drawScene(){
         boolean battle=v.battle();

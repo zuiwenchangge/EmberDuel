@@ -7,7 +7,8 @@ import static com.it.zuiwen.db.SaveStore.Slot.*;
 
 /** 登录后的港口。存档只读预览，点击继续时才恢复旅途。 */
 final class HomeView {
-    static final int VAULT=148,SETTINGS=149,RETURN=150,LIBRARY=151;
+    static final int VAULT=148,SETTINGS=149,RETURN=150,LIBRARY=151,CITY=152;
+    static final int ABANDON=153,CANCEL=154,CONFIRM=155;
     private static final int CENTER=542;
     private static final Color SHADOW=c(0x091522),LIGHT=c(0xffe39a),FOAM=c(0x95e6ed);
     private static final Shape TITLE=font(BRUSH,152)
@@ -32,16 +33,19 @@ final class HomeView {
         fill(title,grad(y,c(0xfff9d3),h,c(0xf4a838)),TITLE);
         title.dispose();
         Skin.ornament(g,CENTER,342,255);
-        text(g,"秘 藏 寻 踪",CENTER,317,KAI,24,FOAM);
-        Tower auto=ui.journal==null||ui.readFailed?null:ui.journal.preview(AUTO);
-        boolean resume=auto!=null&&auto.duel.hero.isAlive();
-        int row=resume?382:392;
-        int gap=resume?44:47;
+        text(g,"万 象 藏 馆",CENTER,317,KAI,24,FOAM);
+        boolean ready=ui.journal!=null&&!ui.readFailed;
+        Tower auto=ready?ui.journal.preview(AUTO):null;
+        boolean raid=ready&&ui.journal.raiding();
+        boolean resume=raid||ready&&ui.journal.climbing();
+        int row=resume?364:374;
+        int gap=resume?42:45;
         if(resume){
             entry(g,ui,59,"继续旅途",row,true);row+=gap;
         }
         entry(g,ui,11,"经典爬塔",row,true);row+=gap;
-        entry(g,ui,RaidView.OPEN,"卡牌远征",row,ui.journal!=null);row+=gap;
+        entry(g,ui,RaidView.OPEN,"卡牌远征",row,ready);row+=gap;
+        entry(g,ui,CITY,"主城",row,ui.journal!=null);row+=gap;
         entry(g,ui,VAULT,"收藏品",row,ui.journal!=null);row+=gap;
         entry(g,ui,LIBRARY,"牌库",row,ui.journal!=null);row+=gap;
         entry(g,ui,CatalogView.OPEN,"图鉴",row,ui.journal!=null);row+=gap;
@@ -49,10 +53,19 @@ final class HomeView {
         entry(g,ui,SETTINGS,"设置",row,true);
         entry(g,ui,7,"切换账号",row+gap,true);
         if(ui.journal!=null)save(g,ui,auto);
+        if(resume){
+            boolean hot=ui.focus==ABANDON;
+            if(!ui.busy)ui.buttons.put(ABANDON,new Rectangle(31,106,154,44));
+            var box=cut(31,106,154,44,9);
+            fill(g,hot?c(0x682f31):alpha(SHADOW,.72),box);
+            line(g,alpha(hot?LIGHT:c(0xe8a089),.82),1.4f,box);
+            text(g,raid?"放弃远征":"放弃旅途",108,128,UI,20,hot?LIGHT:c(0xffc6aa));
+        }
         if(ui.readFailed&&!ui.busy)
             text(g,"存档读取失败，请点击左上角重试",CENTER,771,UI,18,LIGHT);
-        else if(!ui.message.isEmpty())text(g,ui.message,CENTER,771,UI,18,LIGHT);
-        text(g,"3.1",1386,774,NUM,18,alpha(BONE,.73));
+        else if(raid&&ui.journal.climbing())text(g,"旧档有两段旅途，请选择要保留的模式",CENTER,777,UI,18,LIGHT);
+        else if(!ui.message.isEmpty())text(g,ui.message,CENTER,777,UI,18,LIGHT);
+        text(g,"3.2",1386,774,NUM,18,alpha(BONE,.73));
     }
     private static void entry(Graphics2D g,GamePanel ui,int id,String label,int y,boolean enabled){
         if(enabled&&!ui.busy)ui.buttons.put(id,new Rectangle(CENTER-140,y-21,280,42));
@@ -82,10 +95,36 @@ final class HomeView {
         while(size>15&&g.getFontMetrics(font(UI,size)).stringWidth(player)>196)size--;
         if(g.getFontMetrics(font(UI,size)).stringWidth(player)>196)player=player.substring(0,10)+"…";
         text(g,player,98+g.getFontMetrics(font(UI,size)).stringWidth(player)/2,42,UI,size,hot?BONE:LIGHT);
-        String status=ui.busy?"读取中":ui.readFailed?"重试":auto!=null&&auto.duel.hero.isAlive()?
-                auto.region().title+" "+auto.floor()+" 层":ui.journal.exists(MANUAL)||ui.journal.exists(AUTO)?"查看进度":"暂无记录";
+        String status=ui.busy?"读取中":ui.readFailed?"重试":ui.journal.raiding()?
+                "卡牌远征 "+(ui.journal.raidFloor()==0?"入口":ui.journal.raidFloor()+" 层"):
+                auto!=null&&auto.duel.hero.isAlive()?"经典爬塔 "+auto.floor()+" 层":
+                ui.journal.exists(MANUAL)||ui.journal.exists(AUTO)?"查看进度":"暂无记录";
         String info="存档  ·  "+status;
         text(g,info,98+g.getFontMetrics(font(UI,16)).stringWidth(info)/2,74,UI,16,hot?BONE:FOAM);
+    }
+    static void confirmJourney(Graphics2D g,GamePanel ui,boolean raid,int target){
+        SceneCache.draw(g,ui.arena.art.harbor,0,0,1440,810);
+        rect(g,alpha(SHADOW,.68),0,0,1440,810);
+        var panel=cut(343,200,754,410,25);
+        fill(g,grad(200,c(0x203744),410,SHADOW),panel);
+        line(g,alpha(GOLD,.83),2,panel);
+        String mode=raid?"卡牌远征":"经典爬塔";
+        text(g,"放弃当前的"+mode+"？",720,270,KAI,40,LIGHT);
+        Skin.ornament(g,720,314,208);
+        String next=switch(target){
+            case RaidView.OPEN -> "进入卡牌远征";
+            case 60 -> "读取经典爬塔手动档";
+            case 59 -> "继续经典爬塔";
+            case 11 -> "开始经典爬塔";
+            default -> "返回主菜单";
+        };
+        text(g,"确认后将"+next+"。",720,357,UI,23,FOAM);
+        text(g,raid?"按阵亡结算，本局金币和未保护的物品会丢失。":"本次爬塔的自动进度将被清除。",720,409,UI,22,BONE);
+        text(g,raid?"保险箱内的物品和已投保装备会保留。":"独立手动存档、战绩和图鉴会保留。",720,445,UI,21,BONE);
+        ui.button(g,CANCEL,570,531,245,"取消  [Esc]",true,!ui.busy);
+        ui.button(g,CONFIRM,870,531,245,"确认放弃",false,!ui.busy);
+        if(ui.busy)text(g,"正在保存…",720,579,UI,18,FOAM);
+        else if(!ui.message.isEmpty())text(g,"操作未完成，请取消并刷新存档后重试",720,579,UI,18,LIGHT);
     }
     private static void settings(Graphics2D g,GamePanel ui){
         rect(g,alpha(SHADOW,.63),0,0,1440,810);

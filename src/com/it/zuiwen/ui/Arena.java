@@ -11,7 +11,6 @@ final class Arena {
     final Art art;
     final GamePanel ui;
     static final int LEFT=323, RIGHT=1117;
-    private static final int CAST_START=110;
     static final Color[] TINT={c(0x83d6ff),c(0xff9860),c(0x7ee4b5)};
     Arena(GamePanel ui, Art art) {this.ui=ui; this.art=art;}
 
@@ -31,20 +30,12 @@ final class Arena {
         double t=clamp((ui.elapsed-changedAt-70)/340.);
         return current+Math.max(0,previous-current)*(1-t*t*(3-2*t));
     }
-    private double dash(double t) {
-        if(t<=0 || t>=680)return 0;
-        if(t<100)return -.045*Math.sin(t*Math.PI/200);
-        double p=clamp((t-100)/165);
-        double back=clamp((t-325)/355);
-        return 1.045*p*p*(3-2*p)-.045-back*back*(3-2*back);
-    }
-
     void draw(Graphics2D g) {
         Duel d=ui.d;
         double time=ui.reduced?0:ui.clock;
         double intro=ui.intro ? clamp(ui.elapsed/1050.) : 1;
         double turn=ui.acting?ui.elapsed:-1000;
-        boolean swing=turn<770;
+        boolean swing=turn<770||!d.enemy.isAlive();
         double t=swing ? turn : turn-770;
         boolean heal=swing && ui.card>=2;
         boolean block=!swing && d.threat()==0;
@@ -55,17 +46,12 @@ final class Arena {
         boolean strike=!heal&&!block;
         double hit=clamp((t-265)/460);
         boolean magic=swing&&strike&&d.kit.job==Loadout.Job.MAGE;
-        boolean fireball=magic||!swing && !block && (d.foe==3||d.foe==9||d.boss()) && d.special;
+        boolean fireball=magic||!swing&&strike&&(d.foe==3||d.foe==9||d.boss());
         boolean heavy=swing?ui.card==1:d.boss()?d.heavy():d.special&&(d.foe==0||d.foe==8||d.foe==7);
         boolean combo=!swing&&d.special&&d.foe==1;
         int dir=swing?1:-1;
         int target=swing&&!heal||block&&(frozen||d.guarding()||d.boss()) ? RIGHT:LEFT;
-        // 定格仅作用在渲染时间轴。伤害、回合与输入锁仍由 GamePanel.tick 决定。
-        double hold=heavy?89:54;
-        double motion=t<265||!strike?t:265+Math.max(0,t-265-hold)*415/(415-hold);
-        double lunge=strike&&!fireball&&!ui.reduced?dash(motion):0;
         double pulse=strike?Math.pow(1-clamp((t-265)/262),2)*clamp((t-257)/16):0;
-        double kick=strike?Math.sin(Math.PI*clamp((t-265)/258)):0;
         double push=ui.acting&&!ui.reduced?clamp((t-98)/164)*(1-clamp((t-365)/301)):0;
         Graphics2D world=(Graphics2D)g.create();
         double zoom=1+push*(strike?(heavy?.115:.071):.032)+.065*(1-intro);
@@ -75,42 +61,36 @@ final class Arena {
         world.translate(shake*Math.cos(t*.106),shake*.65*Math.sin(t*.084));
         var region=ui.tower==null?Chapter.BELL:ui.tower.region();
         Color aura=Chronicle.tint(region);
-        Stage.draw(world,art,region,time,lunge*dir,push*(heavy?.37:.2));
+        Stage.draw(world,art,region,time,0,push*(heavy?.37:.2));
         if(d.boss()){
             if(region==Chapter.BELL)rect(world,grad(0,alpha(c(0x430416),.61),445,alpha(c(0x7b1a03),.14)),0,0,1440,445);
             glow(world,RIGHT,301,230,alpha(region==Chapter.BELL?c(0xff4516):aura,(d.enraged()?.57:.28)+.09*Math.sin(time/190)));
         }
         int enter=(int)(360*Math.pow(1-clamp(intro*1.55),3));
-        int run=(int)(lunge*(swing?586:d.boss()?0:d.elite()?600:new int[]{595,615,600,640,0}[d.foe]));
-        int recoil=(int)((heavy?51:34)*kick);
-        int hero=LEFT-enter+(swing?run:-recoil);
-        int foe=RIGHT+enter+(swing?recoil:-run);
-        int front=swing?hero:foe;
-        if(lunge>.12) {
-            for(int i=0;i<12;i++){
-                int y=280+(i*73)%164;
-                int end=front-dir*(94+i*7);
-                fill(world,alpha(i%2==0?BONE:GOLD,.52*lunge),poly(end,y,end-dir*(70+19*i),y+5,end,y+6));
-            }
-        }
-        if(strike&&!fireball) {
-            Stage.dust(world,swing?LEFT:RIGHT,-dir,(t-110)/358,GOLD);
-            Stage.dust(world,swing?LEFT:RIGHT,dir,(t-584)/180,DULL);
-        }
-        double fall=ui.acting ? clamp((t-355)/334):1;
-        double arc=Math.sin(Math.PI*clamp(lunge))*(t<265?24:38);
-        boolean impact=strike&&t>=265&&t<529;
-        boolean windup=strike&&t>=0&&motion<172;
-        boolean follow=t>=0&&(strike?motion>=172&&motion<468:t<560&&block);
-        if(fireball)follow=t>=(magic?CAST_START:0)&&t<464;
-        if(heal&&d.kit.job==Loadout.Job.MAGE)windup=t>=0&&t<464;
-        if(frozen&&!swing)follow=false;
-        int active=follow?2:windup?1:0, passive=impact?3:0;
-        if(!d.hero.isAlive()||!d.enemy.isAlive())passive=3;
-        int sprite=switch(d.kit.job){case WARRIOR->0;case ROGUE->6;case MAGE->7;};
-        actor(world,sprite,hero,d.hero.isAlive()?0:fall,time,swing?arc:0,swing?active:passive,swing?0:pulse);
-        actor(world,Duel.sprite(d.foe),foe,d.enemy.isAlive()?0:fall,time,swing?0:arc,swing?passive:active,swing?pulse:0);
-        if(!d.enemy.isAlive()||!d.hero.isAlive())Stage.dissolve(world,d.enemy.isAlive()?LEFT:RIGHT,fall);
+        int hero=LEFT-enter,foe=RIGHT+enter;
+        int job=switch(d.kit.job){case WARRIOR->0;case ROGUE->1;case MAGE->2;};
+        var action=art.attacks[job];
+        int base=461+(job==2?-24+(int)Math.round(5*Math.sin(time/520)):0);
+        int heroSize=job==0?336:job==1?322:300;
+        double attackAge=t*CombatMotion.IMPACT/265.;
+        if(ui.acting&&!ui.reduced&&(!d.hero.isAlive()||!swing&&strike&&t>=265)){
+            action.react(world,hero,base,heroSize,t-265,heavy,d.hero.HP==priorHP,!d.hero.isAlive());
+        }else if(swing&&ui.acting&&!ui.reduced&&attackAge<620){
+            if(strike){
+                action.draw(world,hero,base,heroSize,attackAge);
+                Color tint=awake?element:magic?c(0x9876ff):job==1?c(0xffab51):TINT[ui.card];
+                action.release(world,hero,base,heroSize,RIGHT,attackAge,tint);
+            }else action.prepare(world,hero,base,heroSize,attackAge);
+        }else action.idle(world,hero,base,heroSize);
+        var monster=art.monsters[d.foe];
+        boolean counter=!swing&&strike&&!ui.reduced;
+        boolean hitEnemy=swing&&t>=265&&(strike||d.lastTick>0);
+        int size=switch(d.foe){
+            case 1->257;case 7->270;case Duel.BOSS->335;
+            case Duel.QUEEN,Duel.DRAGON->342;default->306;
+        };
+        monster.draw(world,foe,461,size,t-265,counter,hitEnemy,!d.enemy.isAlive(),heavy);
+        if(counter)monster.effect(world,foe,461,size,LEFT,t-265,heavy);
         if(awake&&d.enemy.isAlive()){
             if(d.effects.rounds()>0)trace(world,foe,style,time,element);
             if(frozen){
@@ -138,54 +118,10 @@ final class Arena {
                     gem(world,x,y,5,alpha(heal?TINT[2]:d.boss()?TINT[1]:TINT[0],Math.sin(Math.PI*phase)));
                 }
             }
-            if(fireball&&!magic&&d.foe==Duel.QUEEN&&t<480){
-                // 冰棱水平齐射，风暴则从斜上方落下。
-                for(int i=-2;i<=2;i++){
-                    double f=clamp((t-Math.abs(i)*18)/260.);
-                    int ix=(int)(LEFT+115*i*.45+(heavy?320:650)*(1-f));
-                    int iy=(int)(268+i*29-(heavy?406:95)*(1-f));
-                    Graphics2D shard=(Graphics2D)world.create();
-                    shard.translate(ix,iy);shard.rotate(heavy?-.93:-.12);
-                    shard.setComposite(AlphaComposite.SrcOver.derive((float)clamp((410-t)/150.)));
-                    glow(shard,0,0,64,alpha(aura,.73));
-                    fill(shard,BONE,poly(-59,0,28,-11,50,0,28,11));
-                    fill(shard,c(0x49c6ff),poly(-59,0,50,0,28,11));shard.dispose();
-                }
-            }else if(fireball&&!magic&&d.foe==Duel.DRAGON&&t<440){
-                double reach=clamp(t/260.);
-                int head=RIGHT-156,hitX=head-(int)((head-LEFT)*reach);
-                double energy=clamp((440-t)/145.);
-                for(int i=0;i<=28;i++){
-                    double k=i/28.;
-                    int px=(int)(head+(hitX-head)*k),py=(int)(249+52*k+Math.sin(k*10+t*.043)*16);
-                    int radius=(int)((d.interrupted?27:heavy?67:43)*(1-.37*k));
-                    glow(world,px,py,radius,alpha(c(0xb637ff),energy*.85));
-                    glow(world,px,py,radius/2,alpha(BONE,energy*.9));
-                }
-            }else if(fireball && t<290 && (!magic||t>=CAST_START)) {
-                for(int i=14;i>=0;i--){
-                    double p=magic?clamp((t-CAST_START-3*i)/(265-CAST_START)):clamp((t-5*i)/270.);
-                    int x=magic?(int)(LEFT+115+(RIGHT-LEFT-115)*p):(int)(RIGHT-132-(RIGHT-LEFT-132)*p);
-                    int startY=magic?202:244;
-                    int y=(int)(startY+(309-startY)*p-66*Math.sin(Math.PI*p));
-                    if(!magic&&d.boss()&&heavy) {
-                        int spread=(int)(116*Math.sin(p*Math.PI));
-                        glow(world,x,y+spread,63-i*4,c(0xff4a10));
-                        glow(world,x,y-spread,63-i*4,GOLD);
-                    }
-                    glow(world,x,y,72-i*4,magic?(awake?element:heavy?c(0x385cff):c(0x8456ff)):c(0xff4912));
-                    glow(world,x,y,39-i*2,magic?(awake?BONE:heavy?c(0x6dfdff):c(0xff9fde)):GOLD);
-                    if(i==0){
-                        if(magic)fill(world,BONE,poly(x,y-29,x+7,y-7,x+29,y,x+7,y+7,
-                                x,y+29,x-7,y+7,x-29,y,x-7,y-7));
-                        else fill(world,BONE,new Ellipse2D.Double(x-17,y-17,34,34));
-                    }
-                }
-            }
             if(t>=265&&hit<1) {
                 Color tint=swing?TINT[Math.min(2,ui.card)]:c(0xff7843);
                 if(magic)tint=c(0x67edff);
-                else if(swing&&sprite==6)tint=c(0xd49cff);
+                else if(swing&&job==1)tint=c(0xd49cff);
                 if(swing&&awake)tint=element;
                 if(!swing&&d.boss())tint=aura;
                 if(strike) {
@@ -277,44 +213,6 @@ final class Arena {
             }
         }
     }
-    private void actor(Graphics2D g,int index,int x,double fall,double time,double rise,int pose,double pulse) {
-        if(fall>=1)return;
-        if(pose==1&&art.windup[index]==null)pose=0;
-        BufferedImage b=switch(pose){
-            case 1 -> art.windup[index];
-            case 2 -> art.attack[index];
-            case 3 -> art.hurt[index];
-            default -> art.bodies[index];
-        };
-        int height=index==13?342:index==14?(pose==2?300:342):index>=8?(index==10?270:306):HEIGHTS[pose][index];
-        int w=(int)Math.round(height*(double)b.getWidth()/b.getHeight());
-        Graphics2D a=(Graphics2D)g.create();
-        a.translate(x,461);
-        a.setComposite(AlphaComposite.SrcOver.derive((float)(1-fall)));
-        for(int i=0;i<7;i++) {
-            int r=Math.min(172,w/2+19)-i*7-(int)rise;
-            a.setColor(new Color(5,3,6,index==7?20:45));a.fillOval(-r,-12+i,r*2,30-i*2);
-        }
-        a.translate(0,-rise);
-        double sway=ui.reduced||pose!=0?0:.009*Math.sin(time/570+index*1.9);
-        a.rotate((index==0||index==6||index==7?-1:1)*(fall*.64+.08*pulse)+sway);
-        int y=index==4||index==5||index==13?(int)(Math.sin(time/470)*7)-15:0;
-        if(index==7)y=-24+(ui.reduced?0:(int)(Math.sin(time/520)*5));
-        a.drawImage(b,-w/2,-height+y,w,height,null);
-        if(pose==3 && pulse>0){
-            a.setComposite(AlphaComposite.SrcOver.derive((float)(.77*pulse)));
-            a.drawImage(art.flash[index],-w/2,-height+y,w,height,null);
-        }
-        a.dispose();
-    }
-    private static final int ROGUE_HEIGHT=322, MAGE_HEIGHT=300;
-    private static final int[][] HEIGHTS={
-        {336,313,257,313,308,335,ROGUE_HEIGHT,MAGE_HEIGHT},
-        {336,372,0,0,0,0,ROGUE_HEIGHT,MAGE_HEIGHT},
-        {318,261,237,277,300,335,ROGUE_HEIGHT,MAGE_HEIGHT},
-        {330,318,257,313,310,333,ROGUE_HEIGHT,MAGE_HEIGHT}
-    };
-
     private void damageText(Graphics2D g,String s,int x,int y,String family,int size,Color col,double opacity) {
         Font f=font(family,size);
         Shape letters=f.createGlyphVector(g.getFontRenderContext(),s).getOutline();

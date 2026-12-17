@@ -160,7 +160,7 @@ final class SalvagePaint {
         rule(g,244,215,139);
         glow(g,244,352,177,alpha(GOLD,.24));
         g.drawImage(art.chest,117,235,255,255,null);
-        text(g,"免费搜索   "+m.freeSearches()+" / 3",244,514,KAI,27,TEAL);
+        text(g,"免费搜索   "+m.freeSearches()+" / 3"+(m.bonusSearch()?"  + 1":""),244,514,KAI,27,TEAL);
         words("满 20 威胁后将出现追猎战",244,560,353,19,DIM);
         int n=v.actions.size()-1;
         button(FIRST+n,"离开房间",244,627,252,GOLD);

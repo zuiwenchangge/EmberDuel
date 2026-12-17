@@ -38,11 +38,14 @@ final class JdbcSaves implements SaveStore {
         }
     }
     @Override public void writeRaid(long expected,byte[] payload)throws SQLException{
+        try(var c=connection()){writeRaid(c,expected,payload);}
+    }
+    private void writeRaid(Connection c,long expected,byte[] payload)throws SQLException{
         String sql=expected==0?"INSERT INTO ember_raid(payload,account_id,revision) "
                 +"SELECT ?,id,1 FROM ember_accounts WHERE id=? AND enabled=1"
                 :"UPDATE ember_raid SET payload=?,revision=revision+1 WHERE account_id=? AND revision=? "
                 +"AND EXISTS(SELECT 1 FROM ember_accounts a WHERE a.id=ember_raid.account_id AND a.enabled=1)";
-        try(var c=connection();var p=c.prepareStatement(sql)){
+        try(var p=c.prepareStatement(sql)){
             p.setBytes(1,payload);p.setLong(2,id);
             if(expected!=0)p.setLong(3,expected);
             if(p.executeUpdate()!=1)throw new SQLException("stale","40001");
@@ -93,6 +96,34 @@ final class JdbcSaves implements SaveStore {
         return transaction(c->{
             var added=new JdbcCareer(c,id,sqlite).record(progress,entries);
             writeSlot(c,slot,expected,data);
+            return added;
+        });
+    }
+    // 两个窗口同时出发时，在同一事务中检查另一模式的版本并提交本局。
+    private void checkOther(Connection c,boolean raid,long expected)throws SQLException{
+        if(!sqlite)try(var lock=c.prepareStatement("SELECT id FROM ember_accounts WHERE id=? AND enabled=1 FOR UPDATE")){
+            lock.setLong(1,id);
+            try(var rs=lock.executeQuery()){if(!rs.next())throw new SQLException("disabled","28000");}
+        }
+        String sql=raid?"SELECT revision FROM ember_raid WHERE account_id=?":
+                "SELECT revision FROM ember_saves WHERE account_id=? AND slot=?";
+        try(var q=c.prepareStatement(sql)){
+            q.setLong(1,id);
+            if(!raid)q.setInt(2,Slot.AUTO.ordinal());
+            try(var rs=q.executeQuery()){
+                if((rs.next()?rs.getLong(1):0)!=expected)throw new SQLException("stale","40001");
+            }
+        }
+    }
+    @Override public void depart(long expected,byte[] payload,long autoRevision)throws SQLException{
+        transaction(c->{checkOther(c,false,autoRevision);writeRaid(c,expected,payload);return null;});
+    }
+    @Override public List<Career.Badge> commitAuto(long expected,Data data,List<Career.Progress> progress,
+                                                  Map<String,Integer> entries,long raidRevision)throws SQLException{
+        return transaction(c->{
+            checkOther(c,true,raidRevision);
+            var added=new JdbcCareer(c,id,sqlite).record(progress,entries);
+            writeSlot(c,Slot.AUTO,expected,data);
             return added;
         });
     }

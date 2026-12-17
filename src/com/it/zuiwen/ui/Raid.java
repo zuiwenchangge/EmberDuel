@@ -13,7 +13,9 @@ final class Raid implements Serializable {
     private static final String[] TALENTS={"每回合首次用牌获得护盾时，额外获得2点护盾",
         "每回合打出第3张牌后，抽1张牌","每回合首次打出至少2费的本职牌时，抽1张牌"};
     private static final String[] BOSSES={"钟王蓄力时，提前准备防御","霜镜期间持续伤害依然有效","聚能时打出两张直伤牌削弱吐息"};
-    int startingHealth(){return HEALTH[job];}
+    City city=new City();
+    int startingHealth(){return HEALTH[job]+city.bonusHp(map);}
+    int forge(String kind){var item=worn(kind);return item==null?0:item.forge;}
     String talent(){return TALENTS[job];}
     private static final String DECK="牌组", BAG="背包", SAFE="保险箱", GEAR="装备";
     final ArrayList<RaidItem> deck=new ArrayList<>(),bag=new ArrayList<>(),safe=new ArrayList<>(),
@@ -65,7 +67,8 @@ final class Raid implements Serializable {
     private int freeCount() { return (int)deck.stream().filter(c->!c.physical).count(); }
 
     int capacity() {
-        return bossMask==7 ? 6 : bossMask!=0 ? 4 : escapes>=5 ? 3 : escapes>0 ? 2 : 1;
+        int base=bossMask==7?4:bossMask!=0?3:escapes>=5?2:escapes>0?1:0;
+        return new int[]{1,2,3,4,6}[Math.min(4,base+city.level(1))];
     }
 
     int planned(String slot) {
@@ -151,12 +154,12 @@ final class Raid implements Serializable {
     void depart() {
         String error=entryError();
         if(error!=null) {note=error;return;}
-        gold=carry;
+        gold=carry+city.bonusGold(map);
         bank-=carry+fee();
         carry=0;
         safeSize=wanderer ? 1 : capacity();
         bagSize=plannedBag();
-        hp=maxHp=HEALTH[job];
+        hp=maxHp=startingHealth();
         for(int code:new int[]{0,0,0,1,1,1,starter}) {
             RaidItem i=new RaidItem(code,false);
             i.initial=true;
@@ -253,7 +256,7 @@ final class Raid implements Serializable {
         }
         for(int j=0;j<3;j++) {
             int k=j;
-            choose(out,JOBS[k]+" · "+HEALTH[k]+"血",title(k)+" "+xp[k]+"经验 · "+TALENTS[k],
+            choose(out,JOBS[k]+" · "+(HEALTH[k]+city.bonusHp(map))+"血",title(k)+" "+xp[k]+"经验 · "+TALENTS[k],
                     job==k,()->{job=k; starter=2+8*k;});
         }
         for(int skill:starters()) {

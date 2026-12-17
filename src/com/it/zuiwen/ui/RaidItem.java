@@ -14,7 +14,19 @@ final class RaidItem implements Serializable {
     int value;
     boolean foil;
     String name,desc,slot="";
-    int code,insuredCode;
+    int code,insuredCode,forge;
+    String forgeBonus(){
+        return switch(kind){case "sword"->"1 点首击伤害";case "armor"->"2 点初始护盾";default->"2 点篝火回复";};
+    }
+    void refine(){
+        forge++;
+        name=name.split(" · 锻")[0]+" · 锻"+forge;
+        desc=switch(kind){
+            case "sword"->"首击伤害 +"+(2+forge);
+            case "armor"->"开战获得 "+(4+2*forge)+" 盾";
+            default->"篝火额外回复 "+(5+2*forge)+" 生命";
+        };
+    }
     // 格号从 1 开始。旧档缺少这两个字段时自动从空位排起。
     int cell;
     boolean turned;

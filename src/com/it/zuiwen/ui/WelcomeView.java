@@ -32,7 +32,7 @@ public final class WelcomeView {
         fill(title,grad(-55,c(0xfff9df),114,c(0xeeb464)),TITLE);
         title.dispose();
         Skin.ornament(g,427,670,269);
-        text(g,"3.1    ·    秘藏寻踪",427,707,UI,18,Skin.SAND);
+        text(g,"3.2    ·    万象藏馆",427,707,UI,18,Skin.SAND);
 
         Shape panel=cut(809,58,554,698,21);
         fill(g,grad(58,c(0x1e2037),698,c(0x090e19)),panel);

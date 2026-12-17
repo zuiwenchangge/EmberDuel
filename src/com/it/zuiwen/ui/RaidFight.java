@@ -15,6 +15,7 @@ final class RaidFight implements Serializable, Cloneable {
     ArrayList<Integer> hand = new ArrayList<>(), draw = new ArrayList<>();
     ArrayList<Integer> discard = new ArrayList<>(), exhaust = new ArrayList<>();
     private Random rng;
+    int forgeDamage;
     private boolean sword, revived, weakened;
     private boolean[] powers = new boolean[29];
     int sunder, mark, poison, burn, cold;
@@ -66,7 +67,7 @@ final class RaidFight implements Serializable, Cloneable {
         if (i < 0 || i >= hand.size()) return "请选择手牌";
         int code = hand.get(i), id = code%100;
         if (id==29) return "厄运占据手牌，本回合结束时弃置";
-        if (powers[id]) return "同名能力已生效";
+        if (id<powers.length&&powers[id]) return "同名能力已生效";
         if (id == 11 && spread) return "本回合已扩散";
         if ((id == 11 || id == 12) && poison == 0) return "目标尚未中毒";
         if (energy < RaidCards.cost(code)) return "能量不足";
@@ -91,7 +92,7 @@ final class RaidFight implements Serializable, Cloneable {
         int id = code%100, n = RaidCards.base(code);
         boolean armored = sunder > 0;
         int hit = switch (id) {
-            case 0,2,3,10,14,15,18,19,22,27 -> n;
+            case 0,2,3,10,14,15,18,19,22,27,30,31,32 -> n;
             case 4 -> n + (armored ? 6 : 0);
             case 7 -> n + Math.min(15,shield);
             case 12 -> 4*poison;
@@ -104,7 +105,7 @@ final class RaidFight implements Serializable, Cloneable {
         if (hit > 0) {
             attacks++;
             if (sword) {
-                hit += 2;
+                hit += 2+forgeDamage;
                 sword = false;
             }
             if (direct(hit)) return;
@@ -118,8 +119,8 @@ final class RaidFight implements Serializable, Cloneable {
             case 3 -> { if (armored) drawCards(1); }
             case 4 -> sunder = 0;
             case 5,9,13,17,21,25 -> powers[id] = true;
-            case 1,6,23 -> {
-                shield += n;
+            case 1,6,23,30 -> {
+                shield += id==30?5:n;
                 if (id == 23 && cold > 0 && !immune && !frozen) {
                     cold = 0;
                     frozen = true;
@@ -144,7 +145,8 @@ final class RaidFight implements Serializable, Cloneable {
                     refunded = true;
                 }
             }
-            case 18 -> burn = 2;
+            case 18,32 -> burn = 2;
+            case 31 -> poison=Math.min(20,poison+3);
             case 19 -> { if (burn > 0 && hurt(4)) return; }
             case 20 -> burn = 0;
             case 22 -> cold = 2;
@@ -159,7 +161,7 @@ final class RaidFight implements Serializable, Cloneable {
             mark = 2;
             twin = true;
         }
-        if (id == 18 && powers[21] && !ignited) {
+        if ((id==18||id==32) && powers[21] && !ignited) {
             ignited = true;
             if (hurt(4)) return;
         }
@@ -196,7 +198,7 @@ final class RaidFight implements Serializable, Cloneable {
     }
 
     // 假设玩家立即结束回合。巨像可能因毒或灼烧而在行动前进入狂怒。
-    private int attack() {
+    int attack() {
         if (frozen && !Duel.isBoss(foe)) return 0;
         int bonus = (floor-1)/4;
         int hit = switch (foe) {
@@ -298,7 +300,7 @@ final class RaidFight implements Serializable, Cloneable {
 
     String powers() {
         StringJoiner s = new StringJoiner(" ");
-        if (sword) s.add("首击+2");
+        if (sword) s.add("首击+"+(2+forgeDamage));
         if (reflect) s.add("反震");
         if (mirrorShield) s.add("下轮+8盾");
         for (int i=0; i<powers.length; i++) if (powers[i]) s.add(RaidCards.name(i));

@@ -82,7 +82,7 @@ final class HeroSelect {
             left(""+job.mp,tx+286,y+98,NUM,22,SKY);
         }else{
             g.drawImage(art.wares[7],tx+169,y+81,34,34,null);
-            left(""+raid.carry,tx+211,y+98,NUM,22,SUN);
+            left(""+(raid.carry+raid.city.bonusGold(raid.map)),tx+211,y+98,NUM,22,SUN);
             left(raid.title(index)+" · "+raid.xp[index]+" 经验",tx+294,y+98,UI,18,SKY);
         }
         left(STORY[index][0],tx,y+144,UI,20,BONE);

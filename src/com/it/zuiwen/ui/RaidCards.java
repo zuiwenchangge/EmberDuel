@@ -12,12 +12,12 @@ final class RaidCards {
         "夜鸦","夺影斩","残月斩","双生影",
         "星火","引燃","炎爆","永燃",
         "霜棱","冰封","碎冰","霜镜",
-        "战地包扎","饮血术","星泉","厄运"
+        "战地包扎","饮血术","星泉","厄运","鸣钟壁垒","镜花毒刺","永夜余火"
     };
 
     // 只列首个可强化的固定值，毒爆等纯倍率技能不强化。
     private static final int[] BASE = {
-        6,5, 5,7,15,0, 8,4,0,0, 4,0,0,0, 4,7,14,0, 4,6,12,0, 5,5,12,0, 0,5,0,0
+        6,5, 5,7,15,0, 8,4,0,0, 4,0,0,0, 4,7,14,0, 4,6,12,0, 5,5,12,0, 0,5,0,0,6,5,7
     };
 
     static String name(int code) {
@@ -26,12 +26,12 @@ final class RaidCards {
 
     static int job(int code) {
         int id = code%100;
-        return id < 2 || id==29 ? -1 : id >= 26 ? id-26 : (id-2)/8;
+        return id>=30?id-30:id < 2 || id==29 ? -1 : id >= 26 ? id-26 : (id-2)/8;
     }
 
     static int grade(int code) {
         int id = code%100;
-        return id < 2 || id==29 ? 0 : id >= 26 ? 1 : 1+(id-2)%4;
+        return id>=30?3:id < 2 || id==29 ? 0 : id >= 26 ? 1 : 1+(id-2)%4;
     }
 
     static int cost(int code) {
@@ -80,6 +80,9 @@ final class RaidCards {
             case 26 -> "恢复6点生命。使用后移出本场战斗";
             case 27 -> "造成"+n+"点伤害，恢复3点生命。使用后移出本场战斗";
             case 28 -> "抽2张牌";
+            case 30 -> "造成"+n+"点伤害，获得5点护盾";
+            case 31 -> "造成"+n+"点伤害，施加3层中毒";
+            case 32 -> "造成"+n+"点伤害，点燃目标2回合";
             case 29 -> "诅咒牌，无法打出。可在商店移除";
             default -> throw new IllegalArgumentException("未知卡牌 " + code);
         };

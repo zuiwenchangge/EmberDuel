@@ -287,7 +287,8 @@ final class RaidLobby {
                 p.button(enabled(13),"+ 100",608,589,118,false);
             }
             String tip=r.carry==1000?"已达携带上限。":r.bank-r.carry-r.fee()<100?"可用余额不足 100 金。":"最多携带 1000 金。";
-            left(r.wanderer?"金库余额不变":tip+"阵亡后携带的金币全部丢失。",86,632,585,17,DIM);
+            String extra=r.city.bonusGold(r.map)>0?"  展品赠金 +"+r.city.bonusGold(r.map):"";
+            left((r.wanderer?"金库余额不变":tip+"阵亡后携带的金币全部丢失。")+extra,86,632,585,17,DIM);
             left("本局行装",764,155,238,29,SUN);
             p.button(VAULT,"收藏品",1113,155,145,false);
             p.button(LIBRARY,"牌库",1280,155,145,true);
@@ -324,7 +325,7 @@ final class RaidLobby {
         left("保费 "+r.fee()+" 金     阵亡损失 "+r.risk()+" 金     已保护 "+r.protectedValue()+" 金",65,772,745,20,r.risk()>0?RED:MINT);
         var depart=v.actions.get(11);
         left(depart.run()==null?depart.detail():"出发后金库剩余 "+(r.bank-r.carry-r.fee())+" 金",803,751,319,19,depart.run()==null?RED:DIM);
-        p.button(vault?BACK:enabled(11),vault?"完成整备":r.carry+r.fee()==0?"免费出发":"确认出发",1264,750,238,true);
+        p.button(vault?PACK_DONE:enabled(11),vault?"完成整备":r.carry+r.fee()==0?"免费出发":"确认出发",1264,750,238,true);
     }
     private int enabled(int index){return v.actions.get(index).run()==null?-1:FIRST+index;}
     private void empty(int x){
@@ -404,6 +405,10 @@ final class RaidLobby {
         }
         left(item.slot.isEmpty()?"留在营地  ·  选择下方操作":"本局带入  ·  "+item.slot+(item.insured?"  ·  已投保":""),897,342,456,20,MINT);
         int y=operations(item,893,373);
+        if(v.homeVault&&item.kind.equals("treasure")&&item.code>0&&item.code<=21&&item.slot.isEmpty()){
+            boolean shown=r.city.has((item.code-1)/3,(item.code-1)%3);
+            p.button(CityView.EXHIBIT,shown?"已陈列  ·  查看收藏馆":"前往收藏馆陈列",1124,y+26,460,false);
+        }
         if(item.slot.equals("装备")&&item.equipment())
             left("在出发准备中点选这件装备即可投保。",897,y+26,460,18,DIM);
     }
@@ -468,7 +473,7 @@ final class RaidLobby {
             text(g,(v.page+1)+" / "+(v.lastPage()+1),720,768,UI,19,BONE);
             p.button(v.page<v.lastPage()?NEXT:-1,"下一页",855,768,128,false);
         }else if(n>0)text(g,"点选卡牌查看详情",720,768,UI,18,DIM);
-        p.button(v.homeVault?OPEN:BACK,v.homeVault?r.active?"继续远征":"进入远征":"完成整备",1264,768,238,true);
+        p.button(v.homeVault?OPEN:PACK_DONE,v.homeVault?r.active?"继续远征":"进入远征":"完成整备",1264,768,238,true);
         if(v.cardOpen)inspect(v.supplies.get(v.selected));
     }
     private void inspect(RaidItem item){

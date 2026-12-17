@@ -47,6 +47,8 @@ public final class GamePanel extends JPanel {
     private String badgeNotice="";
     Journal journal;
     boolean readFailed,confirmSave;
+    private int journeyTarget=-1;
+    private boolean droppingRaid;
     private Screen saveReturn;
     private String saveFailure="";
     private boolean saving;
@@ -72,7 +74,7 @@ public final class GamePanel extends JPanel {
     boolean intro, acting, reduced;
     long elapsed, clock, pageAge=1000;
     boolean animatePages;
-    private final double[] highlights=new double[HomeView.LIBRARY+1];
+    private final double[] highlights=new double[HomeView.CONFIRM+1];
     double hot(int id) {
         if(reduced || !animatePages)return focus==id?1:0;
         return highlights[id];
@@ -118,6 +120,7 @@ public final class GamePanel extends JPanel {
         chronicle=new Chronicle(this);
         towerView=new TowerView(this);
         addMouseWheelListener(e->{
+            if(journeyTarget>=0)return;
             int dir=Integer.signum(e.getWheelRotation());
             if(screen==Screen.RAID)raid.pageBy(dir);
             else if(screen==Screen.ROUTE)towerView.scroll(-dir);
@@ -219,8 +222,8 @@ public final class GamePanel extends JPanel {
             if(timer.getDelay()!=delay)timer.setDelay(delay);
             long now=System.nanoTime();
             long dt=Math.min(95,(now-lastFrame)/1_000_000);
-            lastFrame=now;
-            if(!display.switching&&delay!=SLEEP)tick(dt);
+            lastFrame=now-(now-lastFrame)%1_000_000;
+            if(!display.switching&&delay!=SLEEP)advanceFrame(dt);
         });
         addHierarchyListener(e->{
             if((e.getChangeFlags()&HierarchyEvent.DISPLAYABILITY_CHANGED)!=0&&!isDisplayable()&&!display.switching){
@@ -235,9 +238,10 @@ public final class GamePanel extends JPanel {
 
     int frameDelay(boolean active){
         // 已打出的牌需要完成结算和自动保存，即使刚好切到后台或关闭游戏。
-        if(acting)return 20;
+        if(combatPlaying())return active?16:20;
         if(!active||reduced&&!busy&&!intro)return SLEEP;
-        if(intro||chronicle.playing()||pageAge<300||screen==Screen.PLAY)return 20;
+        if(screen==Screen.PLAY)return 16;
+        if(intro||chronicle.playing()||pageAge<300)return 20;
         return 33;
     }
 
@@ -245,9 +249,27 @@ public final class GamePanel extends JPanel {
         if(screen==Screen.REGISTER || screen==Screen.LOGIN)activate(16);
     }
 
+    // 实际时间转战斗时钟，保留余数，避免 16/17 ms 交替时累积误差。刷新间隔保持不变。
+    private long combatRemainder;
+    private boolean combatPlaying(){
+        return acting||screen==Screen.RAID&&raid.motion!=null;
+    }
+    void advanceFrame(long dt) {
+        if(!reduced&&combatPlaying()){
+            long scaled=dt*4+combatRemainder;
+            combatRemainder=scaled%5;
+            dt=scaled/5;
+        }
+        tick(dt);
+        if(!combatPlaying())combatRemainder=0;
+    }
+
     void tick(long dt) {
         clock+=dt;pageAge+=dt;
-        if(screen==Screen.RAID)raid.salvage.tick();
+        if(screen==Screen.RAID){
+            raid.salvage.tick();
+            raid.tickMotion(dt*speed);
+        }
         cardAngle+=(pointerAngle-cardAngle)*(1-Math.exp(-dt/56.));
         for(int i=0;i<highlights.length;i++){
             double target=focus==i&&!acting?1:0;
@@ -272,7 +294,8 @@ public final class GamePanel extends JPanel {
                     case 0,7,8 -> CRUSH;case 1 -> DOUBLE;case 3,9,Duel.BOSS,Duel.DRAGON -> FIRE;case Duel.QUEEN -> GUARD;default -> HURT;
                 });
             }
-            if(elapsed>=(d.enemy.isAlive()?1510:760)) {
+            int end=!d.enemy.isAlive()?265+CombatMotion.DEFEAT:!d.hero.isAlive()?1035+CombatMotion.DEFEAT:1510;
+            if(elapsed>=end) {
                 acting=false;
                 d.advance();
                 if(!d.hero.isAlive()){sound.play(LOSE);showScreen(Screen.LOSE);}
@@ -307,6 +330,15 @@ public final class GamePanel extends JPanel {
         }
     }
     void key(int k) {
+        if(journeyTarget>=0){
+            if(busy)return;
+            if(k==KeyEvent.VK_ESCAPE)activate(HomeView.CANCEL);
+            else if(k==KeyEvent.VK_LEFT||k==KeyEvent.VK_RIGHT||k==KeyEvent.VK_TAB){
+                focus=focus==HomeView.CANCEL?HomeView.CONFIRM:HomeView.CANCEL;repaint();
+            }else if(k==KeyEvent.VK_ENTER||k==KeyEvent.VK_SPACE)
+                activate(focus==HomeView.CONFIRM?HomeView.CONFIRM:HomeView.CANCEL);
+            return;
+        }
         if(screen==Screen.RAID){raid.key(k);return;}
         if(k==KeyEvent.VK_E&&raidEntry()){activate(RaidView.OPEN);return;}
         towerView.clearPreview();
@@ -323,6 +355,7 @@ public final class GamePanel extends JPanel {
                 activate(buttons.keySet().iterator().next());return;
             }
             if(k==KeyEvent.VK_S){activate(64);return;}
+            if(k==KeyEvent.VK_C){activate(HomeView.CITY);return;}
             if(k==KeyEvent.VK_I){activate(HomeView.VAULT);return;}
             if(k==KeyEvent.VK_L){activate(HomeView.LIBRARY);return;}
             if(k==KeyEvent.VK_1){activate(11);return;}
@@ -456,25 +489,81 @@ public final class GamePanel extends JPanel {
         revalidate();repaint();
     }
 
+    private void askJourney(int target,boolean raidLoss){
+        journeyTarget=target;droppingRaid=raidLoss;
+        buttons.clear();focus=HomeView.CANCEL;message="";repaint();
+    }
+    boolean confirmRaidEntry(){
+        if(journal==null||readFailed)return true;
+        if(!journal.climbing())return false;
+        askJourney(RaidView.OPEN,false);
+        return true;
+    }
+    private void clearClassic(){
+        d=null;tower=null;badgeNotice="";confirmSave=false;
+        saveFailure="";saveConflict=false;intro=acting=false;
+    }
+    private void journeyChoice(int id){
+        if(busy)return;
+        if(id==HomeView.CANCEL){
+            journeyTarget=-1;focus=-1;buttons.clear();message="";repaint();return;
+        }
+        if(id!=HomeView.CONFIRM)return;
+        int target=journeyTarget;
+        background(()->{
+            if(droppingRaid)journal.abandonRaid();
+            else journal.abandonClassic();
+            return true;
+        },ok->{
+            journeyTarget=-1;
+            clearClassic();
+            showScreen(Screen.HOME);
+            if(target==RaidView.OPEN)raid.open(accounts.saves());
+            else if(target==11)activate(11);
+            else if(target==59||target==60)loadClassic(target==59?Slot.AUTO:Slot.MANUAL);
+            else message=droppingRaid?"远征已按阵亡结算":"已放弃本次爬塔";
+        });
+    }
     void activate(int id) {
+        if(journeyTarget>=0){journeyChoice(id);return;}
         if(screen==Screen.RAID){raid.click(id);return;}
-        if(id==RaidView.OPEN&&raidEntry()){raid.open(accounts.saves());return;}
+        if(id==RaidView.OPEN&&raidEntry()){
+            if(!confirmRaidEntry())raid.open(accounts.saves());
+            return;
+        }
         if(transfer.active()){transfer.choose(id);return;}
         if(chronicle.active()){
             if(!chronicle.playing())chronicle.choose(id);
             return;
         }
         if(acting||intro||busy)return;
+        if(id==HomeView.ABANDON&&journal!=null&&!readFailed){
+            if(screen==Screen.HOME&&(journal.raiding()||journal.climbing()))
+                askJourney(HomeView.RETURN,journal.raiding());
+            else if(screen==Screen.MENU&&journal.climbing()&&saveFailure.isEmpty())
+                askJourney(HomeView.RETURN,false);
+            return;
+        }
         if(screen==Screen.HOME){
+            if(id==59&&!readFailed&&journal!=null&&journal.raiding()){
+                activate(RaidView.OPEN);return;
+            }
+            if(id==HomeView.CITY&&journal!=null){raid.openCity(accounts.saves());return;}
             if(id==HomeView.SETTINGS){showScreen(Screen.OPTIONS);return;}
             if((id==HomeView.VAULT||id==HomeView.LIBRARY)&&journal!=null){
                 raid.openVault(accounts.saves(),id==HomeView.LIBRARY);return;
             }
             if(id==11&&readFailed){openSaves(screen);return;}
+            if(id==11&&journal!=null&&journal.climbing()){
+                saveAction(59);return;
+            }
+        }
+        if(id==11&&screen!=Screen.BIND&&journal!=null&&journal.raiding()){
+            askJourney(11,true);return;
         }
         if(id==HomeView.RETURN&&(screen==Screen.MENU||screen==Screen.LOSE||screen==Screen.WIN)){
             if(journal==null||!saveFailure.isEmpty())return;
-            d=null;tower=null;badgeNotice="";confirmSave=false;
+            clearClassic();
             showScreen(Screen.HOME);return;
         }
         if(id==TransferView.OPEN){transfer.open();return;}
@@ -740,6 +829,10 @@ public final class GamePanel extends JPanel {
         Slot slot=id==59?Slot.AUTO:Slot.MANUAL;
         var preview=journal.preview(slot);
         if(preview==null||!preview.duel.hero.isAlive())return;
+        if(journal.raiding()){askJourney(id,true);return;}
+        loadClassic(slot);
+    }
+    private void loadClassic(Slot slot){
         try{
             tower=journal.load(slot);d=tower.duel;job=d.kit.job;
             badgeNotice="";
@@ -751,7 +844,7 @@ public final class GamePanel extends JPanel {
     }
     void imported(){if(screen==Screen.JOBS)openSaves(Screen.JOBS);}
     private boolean raidEntry(){
-        return journal!=null&&!busy&&!transfer.active()&&(screen==Screen.HOME||screen==Screen.JOBS||
+        return journal!=null&&!readFailed&&!busy&&!transfer.active()&&(screen==Screen.HOME||screen==Screen.JOBS||
                 screen==Screen.SAVES&&!confirmSave&&!readFailed);
     }
     private void saveStatus(Graphics2D g){
@@ -799,7 +892,7 @@ public final class GamePanel extends JPanel {
         arena.prepareAction();
         if(!reduced)sound.play(PLAY);
         card=action;focus=-1;elapsed=0;step=0;acting=true;
-        if(reduced)tick(1510);
+        if(reduced)tick(1035+CombatMotion.DEFEAT);
         repaint();
     }
     private void begin() {
@@ -968,6 +1061,9 @@ public final class GamePanel extends JPanel {
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BILINEAR);
         buttons.clear();
+        if(journeyTarget>=0){
+            HomeView.confirmJourney(g,this,droppingRaid,journeyTarget);g.dispose();return;
+        }
         if(screen==Screen.HOME||screen==Screen.OPTIONS){HomeView.draw(g,this);g.dispose();return;}
         if(screen==Screen.RAID){raid.paint(g);g.dispose();return;}
         if(transfer.active()){transfer.draw(g);g.dispose();return;}
@@ -1126,8 +1222,14 @@ public final class GamePanel extends JPanel {
                 button(g,5,720,273,355,onRoad()?"继续旅途":"继续战斗",true,true);
                 button(g,64,588,341,234,"存档  /  读档",false,journal!=null);
                 button(g,68,852,341,234,"旅人战绩  [R]",false,journal!=null);
-                button(g,11,588,410,234,"重新开局",false,true);
-                button(g,journal==null?7:HomeView.RETURN,852,410,234,journal==null?"切换账号":"返回主菜单",false,saveFailure.isEmpty());
+                if(journal==null){
+                    button(g,11,588,410,234,"重新开局",false,true);
+                    button(g,7,852,410,234,"切换账号",false,true);
+                }else{
+                    button(g,11,551,410,160,"重新开局",false,true);
+                    button(g,HomeView.ABANDON,720,410,160,"放弃旅途",false,!busy&&!readFailed&&saveFailure.isEmpty());
+                    button(g,HomeView.RETURN,889,410,160,"返回主菜单",false,saveFailure.isEmpty());
+                }
                 button(g,CatalogView.OPEN,588,476,234,"旅人典藏  [G]",false,journal!=null);
                 button(g,6,852,476,234,"减弱动画    "+(reduced?"开":"关"),false,true);
                 button(g,28,588,543,234,"音效  [M]    "+(sound.effects?"开":"关"),false,!sound.unavailable);

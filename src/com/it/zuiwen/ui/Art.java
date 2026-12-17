@@ -15,6 +15,8 @@ final class Art {
     final BufferedImage harbor=read("harbor-home");
     final BufferedImage[] events=new BufferedImage[6];
     final BufferedImage[] bodies = new BufferedImage[15];
+    final MonsterMotion[] monsters=new MonsterMotion[Duel.DRAGON+1];
+    final HeroMotion[] attacks=new HeroMotion[3];
     final BufferedImage[] rewards = new BufferedImage[2];
     final BufferedImage[] windup=new BufferedImage[bodies.length],attack=new BufferedImage[15],
             hurt=new BufferedImage[15],flash=new BufferedImage[15];
@@ -35,6 +37,7 @@ final class Art {
         if(id==0)return strikes[job];
         if(id==1)return techniques[job][0];
         if(id==29)return omens[2];
+        if(id>=30)return signature[id-30];
         int owner=RaidCards.job(id);
         return id>=26?recovery[owner]:techniques[owner][1+(id-2)%8];
     }
@@ -206,6 +209,9 @@ final class Art {
         windup[7]=pose(mage,627,0,627,627);
         attack[7]=pose(mage,0,627,627,627);
         hurt[7]=pose(mage,627,627,627,627);
+        attacks[0]=new HeroMotion(0,read("gpt-warrior-attack"),read("gpt-warrior-flow"),hurt[0]);
+        attacks[1]=new HeroMotion(1,read("claude-rogue-attack"),read("claude-rogue-flow"),hurt[6]);
+        attacks[2]=new HeroMotion(2,read("gemini-mage-attack"),read("gemini-mage-flow"),hurt[7]);
         int[] edges={0,446,866,1337,1774};
         for(int i=0;i<4;i++)hurt[i+1]=pose(reactions,edges[i],450,edges[i+1]-edges[i],423);
         for(Chapter chapter:Chapter.values()){
@@ -213,15 +219,17 @@ final class Art {
             int h=chapter==Chapter.NIGHT?99:135,w=h*sprite.getWidth()/sprite.getHeight();
             mapBosses[chapter.ordinal()]=sample(sample(sprite,w*2,h*2),w,h);
         }
-        for(int i=0;i<hurt.length;i++){
-            BufferedImage sprite=hurt[i];
-            flash[i]=new BufferedImage(sprite.getWidth(),sprite.getHeight(),BufferedImage.TYPE_INT_ARGB_PRE);
-            Graphics2D canvas=flash[i].createGraphics();
-            canvas.drawImage(sprite,0,0,null);
-            canvas.setComposite(AlphaComposite.SrcIn);
-            canvas.setColor(Ink.BONE);canvas.fillRect(0,0,sprite.getWidth(),sprite.getHeight());
-            canvas.dispose();
-        }
+        for(int i=0;i<hurt.length;i++)flash[i]=silhouette(hurt[i]);
+        for(int i=0;i<monsters.length;i++)monsters[i]=new MonsterMotion(i,read("monster-"+i));
+    }
+    static BufferedImage silhouette(BufferedImage sprite){
+        var mask=new BufferedImage(sprite.getWidth(),sprite.getHeight(),BufferedImage.TYPE_INT_ARGB_PRE);
+        var canvas=mask.createGraphics();
+        canvas.drawImage(sprite,0,0,null);
+        canvas.setComposite(AlphaComposite.SrcIn);
+        canvas.setColor(Ink.BONE);canvas.fillRect(0,0,sprite.getWidth(),sprite.getHeight());
+        canvas.dispose();
+        return mask;
     }
 
     // 存档缩略图保留上半身，战绩与典藏的小头像则单独取脸部。
@@ -263,7 +271,7 @@ final class Art {
         }
     }
 
-    private static BufferedImage pose(BufferedImage sheet,int x,int y,int w,int h,int... bounds) {
+    static BufferedImage pose(BufferedImage sheet,int x,int y,int w,int h,int... bounds) {
         BufferedImage frame=new BufferedImage(w,h,BufferedImage.TYPE_INT_ARGB_PRE);
         Graphics2D g=frame.createGraphics();
         g.translate(-x,-y);

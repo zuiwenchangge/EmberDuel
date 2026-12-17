@@ -13,7 +13,9 @@ final class RaidRoute implements Serializable {
     final int[] path = new int[21];
     private final String[][] rooms = new String[21][];
     private final int[][] edges = new int[21][];
-    private boolean deep,duel;
+    private boolean deep,duel,echoUsed,hiddenWon,bonusUsed;
+    boolean hidden;
+    boolean bonusSearch(){return !bonusUsed&&r.city.has(5,r.map);}
     boolean abyss(){return deep;}
     int lastFloor(){return deep?20:15;}
     RaidItem found(){return loot.isEmpty()?null:loot.get(0);}
@@ -213,6 +215,7 @@ final class RaidRoute implements Serializable {
     private void startFight() {
         hunted = "追猎".equals(title);
         int foe = switch (title) {
+            case "秘藏守卫" -> Chapter.at(r.map+1).boss;
             case "首领" -> Chapter.at(r.map + (deep?2:1)).boss;
             case "旅人" -> r.hp*2<r.maxHp?7:r.deck.size()>10?6:5;
             case "精英" -> 5 + (r.rng.nextInt(5) + r.map) % 5;
@@ -220,13 +223,19 @@ final class RaidRoute implements Serializable {
         };
         fight = new RaidFight(r.job, r.hp, foe, floor, r.codes(), r.rng.nextLong(),
                 r.equipped("sword"), r.equipped("armor"), r.maxHp);
+        fight.forgeDamage=r.forge("sword");
+        fight.shield+=2*r.forge("armor");
+        if(hidden){
+            fight.enemyShield=8+4*r.map;
+            fight.enemyHp=fight.enemyMax+=12;
+        }
         if (hunted) {
             hunts |= 1 << floor;
             threat -= 20;
             fight.enemyMax += 6;
             fight.enemyHp += 6;
         }
-        info = Duel.foeName(foe);
+        info = hidden?City.BOSS[r.map]:Duel.foeName(foe);
         if(deep){
             int extra=fight.enemyMax/4;
             fight.enemyMax+=extra;fight.enemyHp+=extra;
@@ -254,10 +263,13 @@ final class RaidRoute implements Serializable {
         boolean elite = Duel.isElite(fight.foe), boss = Duel.isBoss(fight.foe);
         fight = null;
         int gold = boss ? 900 : elite ? 450 : 150;
-        int xp = boss ? 60 : elite ? 25 : 10;
+        int xp = hidden?40:boss ? 60 : elite ? 25 : 10;
         r.gold += gold;
         r.win(xp);
-        if (boss) {
+        if(hidden){
+            hidden=false;hiddenWon=true;
+            loot.add(new RaidItem(30+r.map,true));
+        }else if (boss) {
             var prize=new RaidItem(skill(r.job, deep||r.rng.nextInt(4) == 0 ? 4 : 3, r.rng), true);
             if(deep){prize.foil=true;prize.value*=2;}
             loot.add(prize);
@@ -342,7 +354,7 @@ final class RaidRoute implements Serializable {
             int index = i;
             String name = containers[i];
             boolean done = (searched & (1 << i)) != 0;
-            int danger = (Integer.bitCount(searched) >= 3 ? 5 : 0) + ("保险箱".equals(name) ? 15 : 0);
+            int danger = (freeSearches()==0&&!bonusSearch() ? 5 : 0) + ("保险箱".equals(name) ? 15 : 0);
             String type = switch (name) {
                 case "书架" -> "偏向实体牌";
                 case "药箱" -> "药品和卷轴";
@@ -357,6 +369,7 @@ final class RaidRoute implements Serializable {
     }
 
     private void search(int index, int danger) {
+        if(freeSearches()==0&&bonusSearch())bonusUsed=true;
         container=containers[index];
         searched |= 1 << index;
         threat += danger;
@@ -447,7 +460,7 @@ final class RaidRoute implements Serializable {
             return;
         }
         for (RaidItem item : stock) {
-            int price = item.value * 2;
+            int price=item.value*(r.city.has(4,r.map)?194:200)/100;
             String error = r.gold < price ? "金币不足" : !RaidGrid.fits(r.bag,r.bagSize,item) ? "背包空间不足" : "";
             out.add(new RaidAction(GROUP, item.label() + " · " + price, error.isEmpty() ? item.info() : error + " · " + item.effect(),
                     error.isEmpty() ? () -> {
@@ -482,7 +495,7 @@ final class RaidRoute implements Serializable {
     }
 
     private void restActions(ArrayList<RaidAction> out) {
-        int heal = (r.maxHp + 3) / 4 + (r.equipped("charm") ? 5 : 0);
+        int heal = (r.maxHp + 3) / 4 + (r.equipped("charm")?5+2*r.forge("charm"):0)+(r.city.has(1,r.map)?2:0);
         out.add(new RaidAction(GROUP, "休息", "回复 " + heal + " 生命并离开", r.hp < r.maxHp ? () -> {
             r.hp = Math.min(r.maxHp, r.hp + heal);
             onward();
@@ -504,7 +517,34 @@ final class RaidRoute implements Serializable {
         if (floor < 15) out.add(new RaidAction(GROUP, "继续深入", "无法返回 · " + nextExit(), this::onward, price == 0));
     }
 
+    private void camp(ArrayList<RaidAction> out){
+        exitActions(out,0);
+        if(floor==5&&!echoUsed&&r.city.has(6,r.map)){
+            String[] scenes={"王座下的密室","霜镜后的温泉","神殿里的星火"};
+            String[] gifts={"拾得 250 金","恢复 15 生命","获得 100 金，恢复 8 生命"};
+            out.add(new RaidAction(GROUP,"回响 · "+scenes[r.map],gifts[r.map]+"，每局一次",()->{
+                if(echoUsed)return;
+                echoUsed=true;
+                r.gold+=new int[]{250,0,100}[r.map];
+                r.hp=Math.min(r.maxHp,r.hp+new int[]{0,15,8}[r.map]);
+                info=scenes[r.map]+" · "+gifts[r.map];
+            }));
+        }
+        if(floor==10&&!hiddenWon&&r.city.complete(r.map)){
+            out.add(new RaidAction(GROUP,"挑战 "+City.BOSS[r.map],
+                "隐藏首领，有额外生命和护盾。阵亡会损失物资，胜利可拾取实体牌「"+RaidCards.name(30+r.map)+"」并返回营地。",
+                ()->{hidden=true;title="秘藏守卫";startFight();},true));
+        }
+    }
+
     private void rewardActions(ArrayList<RaidAction> out) {
+        if(floor==10&&hiddenWon){
+            r.takeActions(out,loot);
+            out.add(new RaidAction(GROUP,"返回营地","未拾取的专属牌将丢失",()->{
+                loot.clear();title="营地";info="守卫已败，可安全撤离或继续深入";
+            },!loot.isEmpty()));
+            return;
+        }
         for (int code : rewards) {
             String label = "DCBAS".charAt(RaidCards.grade(code)) + " " + RaidCards.name(code);
             String detail = "临时 · " + Raid.JOBS[RaidCards.job(code)] + " " + RaidCards.cost(code) + "费 · " + RaidCards.desc(code);
@@ -564,7 +604,7 @@ final class RaidRoute implements Serializable {
             case "篝火" -> restActions(out);
             case "商店" -> shopActions(out);
             case "祭坛" -> altarActions(out);
-            case "营地" -> exitActions(out, 0);
+            case "营地" -> camp(out);
             case "传送阵" -> exitActions(out, 600);
             default -> throw new IllegalStateException(title);
         }

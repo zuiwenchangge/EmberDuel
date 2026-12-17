@@ -81,7 +81,7 @@ public class NightTest {
             snap("lord-turn-"+i,1440);
             ui.key(KeyEvent.VK_1);ui.tick(995);snap("magic-"+i,960);ui.tick(600);
             ui.d.hero.HP=ui.d.hero.maxHP;
-            ui.d.enemy.HP=1;ui.key(KeyEvent.VK_1);ui.tick(950);check(ui.screen==WIN);
+            ui.d.enemy.HP=1;ui.key(KeyEvent.VK_1);ui.tick(950);check(ui.acting);ui.tick(250);check(ui.screen==WIN);
             if(ui.d.rewardPending())ui.activate(14);
             ui.activate(10);check(ui.screen==ROUTE&&ui.chronicle.playing());
             ui.key(KeyEvent.VK_SPACE);check(ui.tower.chapter()==i+2&&!ui.chronicle.active());

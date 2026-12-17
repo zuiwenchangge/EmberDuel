@@ -38,6 +38,12 @@ public class RaidLobbyIT {
         var v=ui.raid;
         tap(OPEN);tap(1004);tap(PICK_HERO);tap(1007);tap(VAULT);
         snap("raid-vault",1440);
+        click(110,39);
+        assert v.step==Step.PACK;
+        tap(VAULT);tap(PACK_DONE);assert v.step==Step.PACK;
+        tap(LIBRARY);tap(BACK);assert v.step==Step.PACK;
+        tap(LIBRARY);tap(PACK_DONE);assert v.step==Step.PACK;
+        tap(VAULT);
         tap(LIBRARY);tap(ITEM+1);tap(operation("出售"));tap(NO);
         assert v.r.vault.size()==14;
         tap(operation("出售"));tap(YES);
