@@ -1,0 +1,60 @@
+### IntelliJ IDEA ###
+out/
+!**/src/main/**/out/
+!**/src/test/**/out/
+
+### Eclipse ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+bin/
+!**/src/main/**/bin/
+!**/src/test/**/bin/
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+
+### VS Code ###
+.vscode/
+
+### Mac OS ###
+.DS_Store
+
+# EmberDuel · 本机配置与个人存档
+.idea/
+*.iml
+.local/
+mysql.properties
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.ember
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.jks
+
+# 编译、打包和旧备份。lib/ 下的依赖 JAR 需要提交。
+build/
+*.class
+*.log
+/*.jar
+/*.zip
+/release/
+/release-*/
+*.bundle
+
+# 只跟踪文档引用的演示文件，其余测试输出保留在本机。
+/evidence/*
