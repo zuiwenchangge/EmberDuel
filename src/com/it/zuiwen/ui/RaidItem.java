@@ -47,10 +47,11 @@ final class RaidItem implements Serializable {
         this.physical=physical;
     }
 
+    boolean relic(){return kind.equals("relic");}
     boolean card() { return kind.equals("card"); }
     boolean inLibrary(){return card()||kind.equals("mystery");}
     // 旧存档中的卡牌描述只作兼容，按牌号和强化等级显示当前规则。
-    String effect(){return card()?RaidCards.desc(code):desc;}
+    String effect(){return relic()?(physical?"实体遗物 · ":"临时遗物 · ")+desc:card()?RaidCards.desc(code):desc;}
     String profession(){
         int j=RaidCards.job(code);
         return j<0?"通用":Raid.JOBS[j];
@@ -73,6 +74,7 @@ final class RaidItem implements Serializable {
     }
 
     String label() {
+        if(relic())return (physical?"实体 · ":"临时 · ")+name;
         return card() ? (foil?"闪 · ":"")+"DCBAS".charAt(RaidCards.grade(code))+" "+name : name;
     }
 

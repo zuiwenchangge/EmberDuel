@@ -14,7 +14,7 @@ final class RaidRoute implements Serializable {
     private final String[][] rooms = new String[21][];
     private final int[][] edges = new int[21][];
     private boolean deep,duel,echoUsed,hiddenWon,bonusUsed;
-    boolean hidden;
+    boolean hidden,stoneTaken;
     boolean bonusSearch(){return !bonusUsed&&r.city.has(5,r.map);}
     boolean abyss(){return deep;}
     int lastFloor(){return deep?20:15;}
@@ -36,6 +36,34 @@ final class RaidRoute implements Serializable {
     int freeSearches(){return Math.max(0,3-Integer.bitCount(searched));}
     String container="";
     int floor, threat;
+    String danger(){
+        if(r.kit.clock>=0)return r.kit.clock>0?"倒计时 "+r.kit.clock:"侵蚀";
+        return new String[]{"平静","警戒","危险","封锁","极危","降临"}[Math.min(5,threat/20)];
+    }
+    void raise(int delta){
+        threat=Math.min(100,threat+delta);
+        if(threat>=100&&r.kit.clock<0)r.kit.clock=5;
+    }
+    boolean stepDanger(){
+        if(r.kit.clock<0)return true;
+        if(r.kit.clock>0){r.kit.clock--;return true;}
+        return r.suffer(6);
+    }
+    String warning(){
+        if(r.kit.clock>=0)return "深渊降临 · "+(r.kit.clock>0?"剩余 "+r.kit.clock+" 步":"每步失去 6 生命")
+             +(deep?" · 深渊内须击败最终首领":" · 按 K 放弃本局金币紧急撤离");
+        return switch(threat/20){
+            case 4->"极危 · 强化追猎者出现，传送阵封锁";
+            case 3->"封锁 · 付费传送阵暂停，营地与地下通道仍可撤离";
+            case 2->"危险 · 追猎战可能遇到精英";
+            case 1->"警戒 · 下一场普通战变为追猎战";
+            default->"平静 · 威胁达到 20 后会出现追猎战";
+        };
+    }
+    void extraFind(){
+        if(r.kit.has(0)&&r.kit.random.nextInt(10)==0&&loot.size()<5)
+            loot.add(RaidFind.treasure(r.kit.random.nextInt(3),r.map));
+    }
     String title, info;
     RaidFight fight;
     private boolean hunted, fought, deleting, explained;
@@ -62,6 +90,7 @@ final class RaidRoute implements Serializable {
             int last=rooms[l].length-1;
             if(last>=2&&"物资".equals(rooms[l][last]))rooms[l][last]="旅人";
         }
+        r.kit.random.setSeed(Arrays.deepHashCode(rooms)^r.runId);
         onward();
     }
 
@@ -74,7 +103,7 @@ final class RaidRoute implements Serializable {
         rooms[20]=new String[]{"首领"};
         for(int i=16;i<=20;i++)connect(i);
         onward();
-        r.note="深渊契约已生效。击败第 20 层首领才能撤离。";
+        r.note="已进入深渊。击败第 20 层首领才能撤离。";
     }
 
     // 每段首层固定给出搜、打两条路，第三层右侧有可选的上锁宝库。
@@ -185,17 +214,17 @@ final class RaidRoute implements Serializable {
             boolean divert = guide >= 0 && i != guide;
             String detail = switch (type) {
                 case "战斗" -> "胜利得 150 金，临时牌三选一";
-                case "追猎" -> "敌人额外 6 生命，消耗 20 威胁，必掉实体卡";
+                case "追猎" -> threat>=80?"精英追猎者，额外生命和护盾":threat>=40?"可能遇到精英，必掉实体卡":"敌人额外 6 生命，消耗 20 威胁，必掉实体卡";
                 case "物资" -> "书架藏有实体牌，前三次搜索免费";
-                case "精英" -> "450 金和高阶临时牌，必掉实体卡或装备";
+                case "精英" -> "450 金和遗物，必掉实体卡或装备";
                 case "首领" -> deep?"深渊化身，本职 S 级闪卡":Chapter.at(r.map + 1).nameOfBoss() + "，本职 A 或 S 实体牌";
                 case "旅人" -> "交易或挑战寻宝人，或接受诅咒换未鉴定卡";
                 case "锁门" -> locked ? "需要背包中的钥匙" : "消耗一把钥匙进入宝库";
                 case "篝火" -> "恢复四分之一生命或强化一张牌";
-                case "商店" -> "购买补给、装备、卷轴或支付 400 金删牌";
+                case "商店" -> "遗物、封印石和补给，400 金删牌";
                 case "祭坛" -> "换一张牌，或献生命换取赐福";
-                case "营地" -> "免费安全撤离，或继续深入";
-                default -> "支付 600 金提前撤离";
+                case "营地" -> "免费领取封印石，撤离或继续深入";
+                default -> threat>=60?"传送阵封锁，仅可路过":"支付 600 金提前撤离";
             };
             if (divert) detail = "偏离钥匙路线 · " + detail;
             if (guide == i) detail = "钥匙路线 · " + detail;
@@ -205,6 +234,7 @@ final class RaidRoute implements Serializable {
 
     private void enter(int lane, String type) {
         if ("锁门".equals(type) && !r.bag.remove(key())) return;
+        if(!stepDanger())return;
         path[++floor] = lane;
         title = type;
         info = "";
@@ -218,8 +248,8 @@ final class RaidRoute implements Serializable {
                 altarCard = skill(r.job, 2 + r.rng.nextInt(2), r.rng);
                 info = "献上一张非实体牌换本职临时牌，或消耗 8 生命强化基础牌";
             }
-            case "营地" -> info = "安全营地 · 继续后无法返回 · " + nextExit();
-            case "传送阵" -> info = "可付费安全撤离 · " + nextExit();
+            case "营地" -> {stoneTaken=false;info = "安全营地 · 继续后无法返回 · " + nextExit();}
+            case "传送阵" -> info = (threat>=60?"威胁过高，传送阵封锁 · ":"可付费安全撤离 · ") + nextExit();
         }
     }
 
@@ -229,11 +259,13 @@ final class RaidRoute implements Serializable {
             case "秘藏守卫" -> Chapter.at(r.map+1).boss;
             case "首领" -> Chapter.at(r.map + (deep?2:1)).boss;
             case "旅人" -> r.hp*2<r.maxHp?7:r.deck.size()>10?6:5;
+            case "追猎" -> threat>=80?9:threat>=40&&r.kit.random.nextBoolean()?5+r.kit.random.nextInt(5):r.rng.nextInt(4);
             case "精英" -> 5 + (r.rng.nextInt(5) + r.map) % 5;
             default -> r.rng.nextInt(4);
         };
-        fight = new RaidFight(r.job, r.hp, foe, floor, r.codes(), r.rng.nextLong(),
+        fight = new RaidFight(r.job, r.hp, foe, floor, r.kit.combatDeck(r), r.rng.nextLong(),
                 r.equipped("sword"), r.equipped("armor"), r.maxHp);
+        r.kit.prepare(r,fight);
         fight.forgeDamage=r.forge("sword");
         fight.shield+=2*r.forge("armor");
         if(hidden){
@@ -242,9 +274,11 @@ final class RaidRoute implements Serializable {
         }
         if (hunted) {
             hunts |= 1 << floor;
-            threat -= 20;
-            fight.enemyMax += 6;
-            fight.enemyHp += 6;
+            int more=threat>=80?18:6;
+            if(threat>=80)fight.enemyShield+=10;
+            if(r.kit.clock<0)threat-=20;
+            fight.enemyMax+=more;
+            fight.enemyHp+=more;
         }
         info = hidden?City.BOSS[r.map]:Duel.foeName(foe);
         if(deep){
@@ -267,9 +301,10 @@ final class RaidRoute implements Serializable {
         else fight.play(slot);
         r.hp = fight.hp;
         if (r.hp <= 0) {
-            r.finish(false);
-            return;
+            if(!r.kit.revive(r)){r.finish(false);return;}
+            fight.restoreAfterFall(r.hp,slot<0);
         }
+        if(fight.enemyHp<=0&&r.kit.has(1))r.hp=Math.min(r.maxHp,r.hp+5);
         if(zone!=null){
             if(fight.enemyHp<=0||fight.escaped)zone.finishDuel(this);
             return;
@@ -294,7 +329,8 @@ final class RaidRoute implements Serializable {
             if(duel)loot.add(mystery());
             if (hunted || elite && r.rng.nextBoolean()) loot.add(card(r.rng, true));
             else if (elite) loot.add(equipment(r.rng));
-            if (elite && r.rng.nextInt(3) == 0) loot.add(keyItem());
+            if(elite&&loot.size()<2)loot.add(RaidKit.roll(r.kit.random,floor/5));
+            if(elite)r.kit.charges[3+r.kit.random.nextInt(4)]++;
         }
         fought = true;
         title = "战利品";
@@ -387,7 +423,8 @@ final class RaidRoute implements Serializable {
         if(freeSearches()==0&&bonusSearch())bonusUsed=true;
         container=containers[index];
         searched |= 1 << index;
-        threat += danger;
+        if(!stepDanger())return;
+        raise(danger);
         Random random = new Random(seeds[index]);
         boolean rich = deep || "锁门".equals(title);
         int roll = random.nextInt(100);
@@ -411,6 +448,12 @@ final class RaidRoute implements Serializable {
             else if(chance<28)loot.add(card(random,rich));
             else loot.add(treasure(random,rich));
         }
+        if(container.equals("保险箱"))loot.set(loot.size()-1,RaidKit.roll(r.kit.random,Math.min(3,floor/5+1)));
+        if(container.equals("贵族柜")&&r.kit.random.nextInt(4)==0)loot.add(RaidKit.roll(r.kit.random,floor/5));
+        if(container.equals("书架")){
+            r.note=r.kit.bookshelf()+"，按 P 查看";
+        }
+        extraFind();
         info = container+" · 搜查完成";
         explain();
     }
@@ -460,8 +503,10 @@ final class RaidRoute implements Serializable {
         stock.add(equipment(r.rng));
         stock.add(seal(r.rng));
         stock.add(scroll());
+        stock.add(RaidKit.stone());
+        stock.add(RaidKit.roll(r.kit.random,floor/5));
         stock.add(card(r.rng, false));
-        info = "购买后放入背包，每件限购一次";
+        info = "遗物购买后立即生效，其余物品放入背包，每件限购一次";
     }
 
     private void shopActions(ArrayList<RaidAction> out) {
@@ -475,7 +520,16 @@ final class RaidRoute implements Serializable {
             return;
         }
         for (RaidItem item : stock) {
-            int price=item.value*(r.city.has(4,r.map)?194:200)/100;
+            int price=(item.relic()?350:item.value)*(r.city.has(4,r.map)?194:200)/100;
+            if(item.relic()){
+                String reason=r.kit.error(item);
+                out.add(new RaidAction(GROUP,"激活 "+item.name+" · "+price+" 金",
+                    (r.gold<price?"金币不足 · ":reason!=null?reason+" · ":"")+item.effect(),
+                    reason!=null||r.gold<price?null:()->{
+                        if(stock.remove(item)){r.gold-=price;r.kit.equip(r,item);}
+                    },true));
+                continue;
+            }
             String error = r.gold < price ? "金币不足" : !RaidGrid.fits(r.bag,r.bagSize,item) ? "背包空间不足" : "";
             out.add(new RaidAction(GROUP, item.label() + " · " + price, error.isEmpty() ? item.info() : error + " · " + item.effect(),
                     error.isEmpty() ? () -> {
@@ -524,7 +578,8 @@ final class RaidRoute implements Serializable {
                 .filter(i -> i.physical && i.card()).count();
         String value = "实体牌 " + cards + " 张 · 总值 " + (r.risk() + r.protectedValue()) + " · 已保护 " + r.protectedValue();
         if (!loot.isEmpty()) value = "放弃未拿奖励 · " + value;
-        out.add(new RaidAction(GROUP, price == 0 ? "安全撤离" : "撤离 · 600 金",
+        if(price>0&&threat>=60)out.add(new RaidAction(GROUP,"传送阵已封锁",warning(),null));
+        else out.add(new RaidAction(GROUP, price == 0 ? "安全撤离" : "撤离 · 600 金",
                 r.gold < price ? "金币不足 · " + value : value, r.gold < price ? null : () -> {
                     r.gold -= price;
                     extract();
@@ -549,6 +604,10 @@ final class RaidRoute implements Serializable {
             out.add(new RaidAction(GROUP,"挑战 "+City.BOSS[r.map],
                 "隐藏首领，有额外生命和护盾。阵亡会损失物资，胜利可拾取实体牌「"+RaidCards.name(30+r.map)+"」并返回营地。",
                 ()->{hidden=true;title="秘藏守卫";startFight();},true));
+        }
+        if(!stoneTaken){
+            out.add(new RaidAction(GROUP,"拾取封印石","每处营地一次，放入背包后按 K 封印紫色及以上遗物",
+                !RaidGrid.fits(r.bag,r.bagSize,RaidKit.stone())?null:()->{r.bag.add(RaidKit.stone());stoneTaken=true;}));
         }
     }
 

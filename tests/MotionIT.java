@@ -46,7 +46,10 @@ public class MotionIT {
             v.click(FIRST);awaitForm(ui);ver++;
             ui.tick(277);check(v.motion.visible().shield>=5);ui.tick(310);
             ui.key(KeyEvent.VK_SPACE);awaitForm(ui);ver++;
-            ui.tick(275);snap("motion-counter-"+job,960);ui.tick(510);
+            ui.tick(275);snap("motion-counter-"+job,960);
+            var reply=v.motion;
+            ui.tick(reply.lastImpact()+reply.deal().duration-reply.age);
+            check(v.motion==null);
             v.r.route.fight.hand.set(0,0);v.refresh();
             v.click(FIRST);awaitForm(ui);ver++;
             check(v.motion!=null&&v.spoils());

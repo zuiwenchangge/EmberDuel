@@ -32,7 +32,7 @@ public class RivalIT {
         ui.reduced=false;
         tap(FIRST+v.r.route.fight.hand.size());
         assert v.motion!=null;
-        ui.tick(280);frame(1440);ui.tick(1300);
+        ui.tick(280);frame(1440);ui.tick(1300+v.motion.extra());
         assert v.motion==null&&!v.r.route.fight.history.isEmpty();
         snap("rival-history",960);
         var f=v.r.route.fight;

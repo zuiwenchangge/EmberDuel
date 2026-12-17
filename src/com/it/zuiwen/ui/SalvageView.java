@@ -50,8 +50,11 @@ final class SalvageView {
     }
     String hint(){
         if(!message.isBlank())return message;
+        if(v.inventory&&v.group.equals("遗物"))return "激活 "+v.r.kit.worn.size()+"/6    ·    背包封印石 "+v.r.bag.stream().filter(i->i.kind.equals("relicSeal")).count()+"    ·    紫色及以上可封印，实体遗物入箱后暂停效果，阵亡保留";
+        if(v.inventory&&v.group.equals("探索牌"))return "使用探索牌不消耗区域回合    ·    书架可补充次数    ·    按 P 返回";
+        if(!v.inventory&&v.r.kit.clock>=0)return v.r.route.warning();
         if(grid())return packed?"拖拽移动或交换同形物品   ·   R 旋转   ·   放入保险箱后无法使用":"旧行囊缺少连续空间，请在背包页移出部分物品";
-        if(!v.inventory&&v.r.route.zone!=null&&!room())return "点相邻地点移动  ·  移动和侦察 1 回合，决斗 2 回合，整理免费  ·  超过 30 回合每步失去 3 点生命";
+        if(!v.inventory&&v.r.route.zone!=null&&!room())return "K 遗物  ·  P 探索牌  ·  移动和侦察 1 回合，决斗 2 回合  ·  第 11 回合起威胁上升，超过 30 回合每步失去 3 生命";
         if(room()&&v.r.route.zone!=null)return "区域回合 "+v.r.route.zone.turn+" / 30    ·    整理与拾取不消耗回合";
         if(room())return "免费搜索剩余 "+v.r.route.freeSearches()+" 次    ·    "+(v.r.route.bonusSearch()?"本局可免一次超额威胁":"额外搜索 +5 威胁")+"    ·    强开另加 15 威胁";
         return v.r.note;

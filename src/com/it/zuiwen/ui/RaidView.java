@@ -11,7 +11,7 @@ import static com.it.zuiwen.ui.Sound.Cue.*;
 /** Binds the current revision to its actions. Never expose a speculative transfer to the player. */
 final class RaidView {
     static final int OPEN=138,BACK=201,BAG=202,ABANDON=203,YES=204,NO=205,PREV=206,NEXT=207,
-            GUIDE=208,RELOAD=209,LOCATE=210,DECK=211, REGION=212, GROUP=300, NODE=400,DECK_CARD=500,FIRST=1000;
+            GUIDE=208,RELOAD=209,LOCATE=210,DECK=211, REGION=212, RELICS=213, SKILLS=214, GROUP=300, NODE=400,DECK_CARD=500,FIRST=1000;
     static final int PICK_HERO=220,VAULT=221,CHANGE_CARD=222,TAKE_CARD=223,LIBRARY=224,PACK_DONE=225,
             ITEM=230,DROP=250,PER_PAGE=12;
     enum Step { HERO, STARTER, PACK, STORAGE }
@@ -29,15 +29,78 @@ final class RaidView {
     Raid r;
     private long revision;
     boolean inventory,guide,homeVault,library,cardOpen;
+    static final int DRAW_PILE=215, DISCARD_PILE=216;
     boolean deckOpen;
+    int deckSource=DECK;
+    java.util.List<Integer> pileCards=java.util.List.of();
+    int deckCount(){return deckSource==DECK?r.deck.size():pileCards.size();}
     int deckIndex=-1;
     String error="",group="";
     int page,limit=8;
     int mapOffset;
     long changed;
     CombatMotion motion;
+    private final double[] lift=new double[10],shift=new double[10];
+    CardDeal.Slot pose(CardDeal.Slot s,int i){
+        if(ui.reduced||motion!=null||opening!=null)return s;
+        return new CardDeal.Slot(s.x()+(int)Math.round(shift[i]),s.y()-(int)Math.round(lift[i]),s.angle(),s.width());
+    }
+    private void settleHand(long dt){
+        int hover=held>=0?held:ui.focus-FIRST;
+        boolean show=battle()&&motion==null&&opening==null&&!deckOpen&&pending==null&&!guide&&!ui.busy&&
+                hover>=0&&hover<r.route.fight.hand.size();
+        double k=show?1-Math.exp(-dt/46.):1;
+        for(int i=0;i<lift.length;i++){
+            int d=i-hover;
+            double gap=show?Integer.signum(d)*Math.max(0,33-7*Math.abs(d)):0;
+            shift[i]+=(gap-shift[i])*k;
+            lift[i]+=((show&&d==0?24:0)-lift[i])*k;
+        }
+    }
+    int held=-1,grabX,grabY;
+    boolean aiming;
+    boolean grab(){
+        if(!battle()||deckOpen||pending!=null||guide||ui.busy||motion!=null)return false;
+        int i=ui.focus-FIRST;
+        var f=r.route.fight;
+        if(!f.playable(i)||RaidCards.kind(f.hand.get(i))!=RaidCards.Kind.ATTACK)return false;
+        held=i;grabX=ui.pointerX;grabY=ui.pointerY;
+        return true;
+    }
+    boolean aimed(){
+        return ui.pointerX>=935&&ui.pointerX<=1290&&ui.pointerY>=155&&ui.pointerY<=580;
+    }
+    void drag(int x,int y){
+        ui.pointerX=x;ui.pointerY=y;
+        aiming|=Math.abs(x-grabX)+Math.abs(y-grabY)>12;
+        ui.repaint();
+    }
+    void release(){
+        int slot=held;
+        boolean play=!aiming||aimed();
+        cancelGrab();
+        if(play&&slot>=0&&battle()&&!deckOpen&&!guide&&pending==null)ui.activate(FIRST+slot);
+    }
+    void cancelGrab(){
+        held=-1;aiming=false;ui.focus=-1;ui.repaint();
+    }
+    BattleNumber fading;
+    int fadeAge;
+    CardDeal opening;
+    int openingAge,fadeLane;
+    void dealOpening(){
+        int n=r.route.fight.hand.size();
+        opening=ui.reduced||n==0?null:new CardDeal(0,n,true);
+        openingAge=0;
+    }
     void tickMotion(long dt){
+        settleHand(dt);
+        if(fading!=null&&(ui.reduced||(fadeAge+=dt)>=BattleNumber.LIFE))fading=null;
+        if(opening!=null&&(ui.reduced||(openingAge+=dt)>=opening.duration))opening=null;
         if(motion!=null&&motion.advance(dt,ui.sound)){
+            fadeAge=motion.age-motion.lastImpact();
+            fadeLane=motion.extra()/Combo.GAP%2;
+            if(battle()&&fadeAge<BattleNumber.LIFE)fading=motion.changes;
             motion=null;
             ui.buttons.clear();ui.focus=-1;
         }
@@ -87,10 +150,11 @@ final class RaidView {
         }.execute();
     }
     private void invalidate(){
+        held=-1;aiming=false;
         ui.buttons.clear();ui.focus=-1;ui.repaint();
     }
     private void reset(){
-        cardOpen=inventory=guide=false;group="";page=0;motion=null;
+        cardOpen=inventory=guide=false;group="";page=0;motion=null;opening=null;fading=null;
         step=homeVault?Step.STORAGE:Step.HERO;selected=prize=0;
         filter.reset();
     }
@@ -156,7 +220,9 @@ final class RaidView {
         ui.sound.battle(r.active&&r.route.fight!=null);
         invalidate();
     }
-    int lastPage(){return homeVault||!r.active?(supplies.size()-1)/PER_PAGE:Math.max(0,(actions.size()-1)/limit);}
+    int lastPage(){
+        if(inventory&&group.equals("遗物"))return Math.max(0,(KitPaint.tiles(actions).size()-1)/6);
+        return homeVault||!r.active?(supplies.size()-1)/PER_PAGE:Math.max(0,(actions.size()-1)/limit);}
     boolean battle(){return !homeVault&&r!=null&&r.active&&r.route.fight!=null;}
     boolean onMap(){return !homeVault&&r!=null&&r.active&&!inventory&&r.route.choosing();}
     boolean selecting(){return r!=null&&!r.active&&step==Step.HERO;}
@@ -173,7 +239,7 @@ final class RaidView {
         }
         if(deckOpen){
             if(deckIndex>=0){
-                deckIndex=Math.floorMod(deckIndex+delta,r.deck.size());
+                deckIndex=Math.floorMod(deckIndex+delta,deckCount());
                 invalidate();
             }
             return;
@@ -190,6 +256,7 @@ final class RaidView {
         page=to;invalidate();
     }
     void key(int k){
+        if(held>=0){if(k==KeyEvent.VK_ESCAPE)cancelGrab();return;}
         if(ui.busy||motion!=null)return;
         if(cityOpen&&pending==null&&r!=null){
             if(k==KeyEvent.VK_ESCAPE)click(BACK);
@@ -207,6 +274,7 @@ final class RaidView {
             if(k==KeyEvent.VK_SPACE||k==KeyEvent.VK_ESCAPE||k==KeyEvent.VK_ENTER)salvage.skip();
             return;
         }
+        if(k==KeyEvent.VK_K||k==KeyEvent.VK_P){click(k==KeyEvent.VK_K?RELICS:SKILLS);return;}
         if(k==KeyEvent.VK_R&&salvage.grid()){salvage.rotate();return;}
         if(k==KeyEvent.VK_ESCAPE)click(BACK);
         else if(k==KeyEvent.VK_ENTER&&pending!=null)click(YES);
@@ -244,6 +312,7 @@ final class RaidView {
     }
     void click(int id){
         if(ui.busy||motion!=null)return;
+        opening=null;fading=null;
         if(id==PACK_DONE&&step==Step.STORAGE&&!homeVault)id=BACK;
         // 仅切换视图，保留地图滚动、战利品选择与行囊页，不重建远征动作。
         if(deckOpen){
@@ -251,14 +320,24 @@ final class RaidView {
                 deckOpen=id==BACK&&deckIndex>=0;
                 deckIndex=-1;
                 invalidate();
-            }else if(deckIndex<0&&id>=DECK_CARD&&id<DECK_CARD+r.deck.size()){
+            }else if(deckIndex<0&&id>=DECK_CARD&&id<DECK_CARD+deckCount()){
                 deckIndex=id-DECK_CARD;
                 invalidate();
             }else if(id==PREV||id==NEXT)pageBy(id==PREV?-1:1);
             return;
         }
-        if(id==DECK){
+        if(id==DECK||id==DRAW_PILE||id==DISCARD_PILE){
             if(r!=null&&r.active&&!homeVault&&!guide&&!cardOpen&&pending==null&&!salvage.drag&&error.isEmpty()){
+                if(id!=DECK){
+                    if(!battle())return;
+                    var f=r.route.fight;
+                    // 战斗只保存牌号。复制后再整理，既保留重复牌，也不改变实际抽取顺序。
+                    var copy=new ArrayList<>(id==DRAW_PILE?f.draw:f.discard);
+                    if(id==DRAW_PILE)copy.sort(java.util.Comparator.comparingInt(RaidCards::cost).thenComparingInt(Integer::intValue));
+                    else java.util.Collections.reverse(copy);
+                    pileCards=copy;
+                }
+                deckSource=id;
                 deckOpen=true;
                 invalidate();
             }
@@ -289,6 +368,12 @@ final class RaidView {
             ui.showScreen(origin);r=null;db=null;actions.clear();supplies.clear();homeVault=cityOpen=false;return;
         }
         if(id==RELOAD){load();return;}
+        if(id==RELICS||id==SKILLS){
+            if(r==null||!r.active||homeVault||!r.route.inventoryAllowed()||salvage.drag||!error.isEmpty())return;
+            String tab=id==RELICS?"遗物":"探索牌";
+            if(inventory&&group.equals(tab)){click(BAG);return;}
+            inventory=true;group=tab;page=0;refresh();return;
+        }
         if(id==REGION&&onMap()&&r.route.canExplore()){submit(-1,copy->copy.route.explore());return;}
         if(id==LOCATE&&onMap()){mapOffset=0;invalidate();return;}
         if(r==null)return;
@@ -428,9 +513,10 @@ final class RaidView {
                     if(cityOpen)city.receipt(next);
                     r=next;revision++;changed=ui.clock;
                     ui.journal.observeRaid(r,revision);
-                    if(motion!=null)motion.resolve(resolved);
+                    if(motion!=null)motion.resolve(resolved,!motion.scene.kit.spent&&next.kit.spent);
                     else if(searched)salvage.begin();
                     else ui.sound.play(salvage.room()?PLAY:cue);
+                    if(before==null&&after!=null)dealOpening();
                     refresh();
                 }catch(Exception e){motion=null;fail(e);}
             }

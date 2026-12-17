@@ -15,14 +15,45 @@ final class RaidFight implements Serializable, Cloneable {
     ArrayList<Integer> hand = new ArrayList<>(), draw = new ArrayList<>();
     ArrayList<Integer> discard = new ArrayList<>(), exhaust = new ArrayList<>();
     private Random rng;
-    int forgeDamage;
+    int forgeDamage,relics,blessing;
+    private boolean mirrored;
+    private boolean has(int id){return (relics&(1<<id))!=0;}
+    private int poisonCap(){return has(3)?30:20;}
+    private boolean copyable(int code){
+        return switch(code%100){case 2,3,6,7,10,14,15,18,19,22,23,27,30,31,32->true;default->false;};
+    }
+    void restoreAfterFall(int life,boolean ended){
+        hp=life;
+        if(rival!=null)rival.enemyHp=hp;
+        if(ended&&enemyHp>0){
+            decay();renew(5);
+            if(rival!=null){
+                rival.renew(5);plan=RivalPlan.choose(rival);
+            }
+        }
+    }
     private boolean sword, revived, weakened;
+    boolean revived(){return revived;}
     private boolean[] powers = new boolean[29];
     int sunder, mark, poison, burn, cold;
     boolean frozen;
     private boolean immune, mirrorShield, reflect;
     private boolean talent, spread, refunded, banner, twin, ignited;
     private int played, attacks;
+    // 每段结算后仅记录生命和护盾，不把演出写入存档，也不重放出牌逻辑。
+    record Impact(int hp,int enemyHp,int shield,int enemyShield) {
+        Impact reversed(){return new Impact(enemyHp,hp,enemyShield,shield);}
+    }
+    transient ArrayList<Impact> impacts;
+    private void recordHit(){
+        if(impacts==null)impacts=new ArrayList<>();
+        impacts.add(new Impact(hp,enemyHp,shield,enemyShield));
+    }
+    private boolean landed(int damage){
+        boolean stop=hurt(damage);
+        recordHit();
+        return stop;
+    }
     // 双方各自持有自己的牌堆、天赋和施加在对方身上的状态。只在换边时交换生命和盾。
     RaidFight rival;
     private int[] plan;
@@ -94,10 +125,15 @@ final class RaidFight implements Serializable, Cloneable {
 
     void play(int i) {
         if (!playable(i)) return;
+        impacts=null;
         int code = hand.remove(i);
         energy -= RaidCards.cost(code);
         played++;
+        boolean wasRevived=revived;
         resolve(code);
+        if(wasRevived==revived&&has(5)&&!mirrored&&copyable(code)&&hp>0&&enemyHp>0){
+            mirrored=true;resolve(code);
+        }
         if (RaidCards.grade(code) == 4 || code%100 == 26 || code%100 == 27) exhaust.add(code);
         else discard.add(code);
     }
@@ -146,9 +182,9 @@ final class RaidFight implements Serializable, Cloneable {
                 }
             }
             case 8 -> reflect = true;
-            case 10 -> poison = Math.min(20, poison+2);
+            case 10 -> poison = Math.min(poisonCap(), poison+2);
             case 11 -> {
-                poison = Math.min(20, poison*2);
+                poison = Math.min(poisonCap(), poison*2);
                 spread = true;
             }
             case 12 -> poison = 0;
@@ -160,8 +196,8 @@ final class RaidFight implements Serializable, Cloneable {
                 }
             }
             case 18,32 -> burn = 2;
-            case 31 -> poison=Math.min(20,poison+3);
-            case 19 -> { if (burn > 0 && hurt(4)) return; }
+            case 31 -> poison=Math.min(poisonCap(),poison+3);
+            case 19 -> { if (burn > 0 && landed(4)) return; }
             case 20 -> burn = 0;
             case 22 -> cold = 2;
             case 26,27 -> hp = Math.min(maxHp, hp + (id == 26 ? 6 : 3));
@@ -177,7 +213,7 @@ final class RaidFight implements Serializable, Cloneable {
         }
         if ((id==18||id==32) && powers[21] && !ignited) {
             ignited = true;
-            if (hurt(4)) return;
+            if (landed(4)) return;
         }
         if (!talent && (job == 1 && played == 3 ||
                 job == 2 && RaidCards.job(code) == job && RaidCards.cost(code) >= 2)) {
@@ -187,6 +223,7 @@ final class RaidFight implements Serializable, Cloneable {
     }
 
     private boolean direct(int hit) {
+        if(has(6))hit=hit*14/10;
         if (sunder > 0) hit = hit*13/10;
         if(chilled)hit=hit*7/10;
         if (foe == Duel.QUEEN && round%3 == 2) hit /= 2;
@@ -196,7 +233,7 @@ final class RaidFight implements Serializable, Cloneable {
             int reflected=Math.min(returnDamage,absorbed);
             returnDamage-=reflected;hp=Math.max(0,hp-reflected);
         }
-        return hurt(hit-absorbed);
+        return landed(hit-absorbed)||hp<=0;
     }
 
     // 归零立刻中止本次行动，包括同一张牌后面的命中和附加效果。
@@ -239,13 +276,19 @@ final class RaidFight implements Serializable, Cloneable {
         return frozen ? hit*4/10 : cold > 0 ? hit*7/10 : hit;
     }
 
+    boolean doubleStrike(){
+        return rival==null&&(foe==1||foe==7&&round%4==0)&&attack()>0&&enemyHp>tick();
+    }
+
     int incoming() {
         return enemyHp <= tick() ? 0 : Math.max(0, attack()-shield);
     }
 
     void end() {
         if (enemyHp <= 0 || hp <= 0) return;
+        impacts=null;
         if(rival!=null){exchange();return;}
+        discard.addAll(hand);hand.clear();
         int hit = attack();
         boolean drawLess = false;
         enemyShield = 0;
@@ -253,15 +296,27 @@ final class RaidFight implements Serializable, Cloneable {
             if (foe == Duel.DRAGON && round%3 == 1) weakened = attacks >= 2;
             if (foe == 2 && round%3 == 2) enemyShield = 5;
             if (foe == 6 && round%3 == 0) enemyShield = 10;
-            int blocked = Math.min(shield,hit);
-            shield -= blocked;
-            int loss = hit - blocked;
-            hp = Math.max(0,hp-loss);
-            if (hp == 0) return;
-            if (foe == 5) enemyHp = Math.min(enemyMax,enemyHp+loss*3/10);
-            if (foe == Duel.DRAGON && round%3 == 0) enemyHp = Math.min(enemyMax,enemyHp+loss/4);
-            drawLess = foe == Duel.QUEEN && round%3 == 2 && loss > 0;
-            if (reflect) hurt(Math.min(18,blocked));
+            int count=doubleStrike()?2:1, reflected=0;
+            for(int i=0;i<count&&enemyHp>0;i++){
+                // 先算整次减伤再分段，奇数余量放在第二击。反震上限仍按整轮计算。
+                int power=i==0?hit/count:hit-hit/count;
+                int blocked=Math.min(shield,power);
+                shield-=blocked;
+                int loss=power-blocked;
+                hp=Math.max(0,hp-loss);
+                if(hp>0){
+                    if(foe==5)enemyHp=Math.min(enemyMax,enemyHp+loss*3/10);
+                    if(foe==Duel.DRAGON&&round%3==0)enemyHp=Math.min(enemyMax,enemyHp+loss/4);
+                    drawLess=foe==Duel.QUEEN&&round%3==2&&loss>0;
+                    if(reflect){
+                        int amount=Math.min(18-reflected,blocked);
+                        reflected+=amount;
+                        hurt(amount);
+                    }
+                }
+                if(hit>0)recordHit();
+                if(hp==0)return;
+            }
         }
         if (enemyHp <= 0) return;
         decay();
@@ -283,15 +338,13 @@ final class RaidFight implements Serializable, Cloneable {
         mirrorShield = talent = spread = refunded = banner = twin = ignited = reflect = false;
         played = attacks = 0;
         round++;
+        mirrored=false;
         energy = 3;
         drawCards(cards);
     }
 
-    private void exchange(){
-        RaidFight ai=rival;
-        ai.decay();
-        if(hurt(tick()))return;
-        if(plan.length==0&&!frozen){escaped=true;return;}
+    // 意图也执行同一套手牌顺序，才能把影印追加、镜像和被格挡的段数一起计入。
+    private void playPlan(RaidFight ai){
         ai.hp=enemyHp;ai.enemyHp=hp;ai.enemyShield=shield;
         ai.shield=ai.powers[9]?Math.min(12,enemyShield/2):0;
         if(ai.mirrorShield)ai.shield+=8;
@@ -304,9 +357,20 @@ final class RaidFight implements Serializable, Cloneable {
             int slot=ai.hand.indexOf(code);
             if(!ai.playable(slot))continue;
             ai.play(slot);playedNames.add(RaidCards.name(code));
+            if(ai.impacts!=null){
+                if(impacts==null)impacts=new ArrayList<>();
+                for(Impact impact:ai.impacts)impacts.add(impact.reversed());
+            }
             if(ai.hp<=0||ai.enemyHp<=0)break;
         }
         history=playedNames.length()==0?"保留体力":playedNames.toString();
+    }
+    private void exchange(){
+        RaidFight ai=rival;
+        ai.decay();
+        if(hurt(tick()))return;
+        if(plan.length==0&&!frozen){escaped=true;return;}
+        playPlan(ai);
         hp=ai.enemyHp;shield=ai.enemyShield;enemyHp=ai.hp;enemyShield=ai.shield;
         if(hp<=0||enemyHp<=0)return;
         ai.hurt(ai.tick());
@@ -325,7 +389,15 @@ final class RaidFight implements Serializable, Cloneable {
     }
 
     String intent() {
-        if(rival!=null)return frozen?"冻结 · 跳过行动":RivalPlan.intent(plan);
+        if(rival!=null){
+            if(frozen)return "冻结 · 跳过行动";
+            var view=simulation();
+            var ai=rival.simulation();
+            ai.decay();
+            if(!view.hurt(tick()))view.playPlan(ai);
+            int hits=view.impacts==null?0:view.impacts.size();
+            return RivalPlan.intent(plan,hits);
+        }
         if (enemyHp <= tick()) return foe == 9 && !revived ? "回合末复生 · 承伤0" : "回合末击败 · 承伤0";
         if (frozen && !Duel.isBoss(foe)) return "冻结 · 跳过行动 · 承伤0";
         int phase = round%3;
@@ -345,37 +417,57 @@ final class RaidFight implements Serializable, Cloneable {
                     phase == 2 ? (weakened ? "残焰" : "蚀月吐息") : "龙噬·吸血";
             default -> throw new IllegalStateException();
         };
-        return action + (attack() == 0 ? "" : " " + attack()) + " · 承伤" + incoming();
+        String damage=doubleStrike()?Combo.pair(attack()):String.valueOf(attack());
+        return action + (attack() == 0 ? "" : " " + damage) + " · 承伤" + incoming();
     }
 
-    String status() {
-        StringJoiner s = new StringJoiner(" ");
-        if (enemyShield > 0) s.add("盾"+enemyShield);
-        if (foe == Duel.QUEEN && round%3 == 2) s.add("直伤减半");
-        if (sunder > 0) s.add("破甲"+sunder);
-        if (mark > 0) s.add("影印"+mark);
-        if (poison > 0) s.add("毒"+poison);
-        if (burn > 0) s.add("灼烧"+burn);
-        if (cold > 0) s.add("寒冷"+cold);
-        if (frozen) s.add(Duel.isBoss(foe) ? "冻结减伤60%" : "冻结");
-        if (immune) s.add("免冻");
-        return s.toString();
+    // 状态跟随施加方存储，绘制时分别归到承受方和自身。
+    record Effect(String symbol,String name,int count,String detail){}
+    java.util.List<Effect> effects(boolean enemy){
+        var list=new ArrayList<Effect>();
+        RaidFight source=enemy?this:rival,owner=enemy?rival:this;
+        if(source!=null)source.negative(list);
+        if(owner!=null)owner.positive(list);
+        return list;
     }
-
-    String powers() {
-        StringJoiner s = new StringJoiner(" ");
-        if(rival!=null&&!rival.status().isEmpty())s.add(rival.status().replaceFirst("^盾[0-9]+ *",""));
-        if (sword) s.add("首击+"+(2+forgeDamage));
-        if (reflect) s.add("反震");
-        if (mirrorShield) s.add("下轮+8盾");
-        for (int i=0; i<powers.length; i++) if (powers[i]) s.add(RaidCards.name(i));
-        return s.toString();
+    private void negative(ArrayList<Effect> out){
+        if(foe==Duel.QUEEN&&round%3==2)out.add(new Effect("mirror","霜镜",0,"本回合受到的直接伤害减半。"));
+        if(sunder>0)out.add(new Effect("broken","破甲",sunder,"受到的直接伤害提高 30%，剩余 "+sunder+" 回合。"));
+        if(mark>0)out.add(new Effect("mark","影印",mark,"下次受到直接伤害时追加 8 点基础伤害，剩余 "+mark+" 回合。"));
+        if(poison>0)out.add(new Effect("poison","中毒",poison,"回合结束时失去 "+poison+" 点生命，"+(powers[13]?"层数不衰减。":"随后减少 1 层。")));
+        if(burn>0)out.add(new Effect("fire","灼烧",burn,"每回合结束时失去 4 点生命，剩余 "+burn+" 回合。"));
+        if(cold>0)out.add(new Effect("frost","寒冷",cold,"直接伤害降低 30%，剩余 "+cold+" 回合。"));
+        if(frozen)out.add(new Effect("ice","冻结",0,Duel.isBoss(foe)?"首领攻击伤害降低 60%。":"本回合无法行动。"));
+        if(immune)out.add(new Effect("ward","免冻",0,"本回合无法再次被冻结。"));
+    }
+    private void positive(ArrayList<Effect> out){
+        if(has(5))out.add(new Effect("mirror",mirrored?"镜像已用":"镜像就绪",0,RaidKit.EFFECT[5]));
+        if(has(6))out.add(new Effect("sword","深渊契约",0,RaidKit.EFFECT[6]));
+        if(blessing>0)out.add(new Effect("star","命运之轮",0,"本场开局"+new String[]{"","获得 12 点护盾","获得 2 点能量","恢复 12 点生命"}[blessing]+"。"));
+        if(sword)out.add(new Effect("sword","首击",2+forgeDamage,"首次直接攻击的基础伤害提高 "+(2+forgeDamage)+" 点。"));
+        if(reflect)out.add(new Effect("reflect","反震",0,RaidCards.desc(8)));
+        if(mirrorShield)out.add(new Effect("guard","霜镜护盾",8,"下回合开始时获得 8 点护盾。"));
+        for(int i=0;i<powers.length;i++)if(powers[i]){
+            String symbol=switch(i){
+                case 5 -> "flag";case 9 -> "guard";case 13 -> "poison";
+                case 17 -> "mark";case 21 -> "fire";default -> "frost";
+            };
+            out.add(new Effect(symbol,RaidCards.name(i),0,RaidCards.desc(i)));
+        }
+    }
+    // 在独立副本上模拟回合结束，含对手出牌、反震、状态伤害和中途死亡。
+    int projectedLoss(){
+        var copy=simulation();
+        if(rival!=null)copy.rival=rival.simulation();
+        copy.end();
+        return Math.max(0,hp-copy.hp);
     }
 
     // 预览只需抽到的张数。使用独立随机源，复制所有可变容器，复用实际出牌规则。
     RaidFight simulation() {
         try {
             RaidFight f = (RaidFight)super.clone();
+            f.impacts=null;
             f.hand = new ArrayList<>(hand);
             f.draw = new ArrayList<>(draw);
             f.discard = new ArrayList<>(discard);
@@ -392,10 +484,22 @@ final class RaidFight implements Serializable, Cloneable {
         if (!playable(i)) return blocked(i);
         RaidFight f = simulation();
         f.play(i);
+        return preview(i,f);
+    }
+    String preview(int i,RaidFight f) {
+        if(f.hp==0)return "将受到致命反震";
         if (f.enemyHp == 0) return "击败对手 · 无反击";
         if (f.revived != revived) return "触发复生 · 敌方剩" + f.enemyHp + "生命";
         StringJoiner s = new StringJoiner(" · ");
-        if (f.enemyHp < enemyHp) s.add("造成"+(enemyHp-f.enemyHp)+"点伤害");
+        if(f.impacts!=null&&f.impacts.size()>1){
+            StringJoiner parts=new StringJoiner(" + ");
+            int prev=enemyHp;
+            for(Impact impact:f.impacts){
+                parts.add(String.valueOf(prev-impact.enemyHp()));
+                prev=impact.enemyHp();
+            }
+            s.add("造成"+parts+"点伤害");
+        }else if (f.enemyHp < enemyHp) s.add("造成"+(enemyHp-f.enemyHp)+"点伤害");
         if (f.enemyShield < enemyShield) s.add("击破"+(enemyShield-f.enemyShield)+"点护盾");
         if (f.shield > shield) s.add("获得"+(f.shield-shield)+"点护盾");
         if (f.hp > hp) s.add("恢复"+(f.hp-hp)+"点生命");
@@ -405,6 +509,6 @@ final class RaidFight implements Serializable, Cloneable {
         int refund = f.energy-energy+RaidCards.cost(hand.get(i));
         if (refund > 0) s.add("恢复"+refund+"点能量");
         if (f.tick() > 0) s.add("回合结束时造成"+f.tick()+"点伤害");
-        return rival!=null?s.add("对方意图 "+f.intent()).toString():s.add("预计受到"+f.incoming()+"点伤害").toString();
+        return rival!=null?s.add("对方意图 "+f.intent()).toString():s.add("预计受到"+(f.reflect?f.projectedLoss():f.incoming())+"点伤害").toString();
     }
 }

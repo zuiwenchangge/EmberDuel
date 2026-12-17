@@ -116,35 +116,51 @@ final class RaidPaint {
             g.scale(w/1440.,h/810.);
             g.setRenderingHints(canvas.getRenderingHints());
             r=motion.scene;
-            SceneCache.draw(g,art.stages[r.map],0,0,1440,810);
-            rect(g,grad(0,alpha(INK,.52),810,alpha(INK,.2)),0,0,1440,810);
+            Stage.backdrop(g,art,r.map,true);
             new RaidBattle(g,v,art).draw();
             g.dispose();g=null;r=null;
             motion.painted=motion.visible();
             ui.buttons.clear();
         }
         canvas.drawImage(motion.backdrop,0,0,1440,810,null);
-        motion.playedCard(canvas,this);
+        BattleScene.air(canvas,motion.scene.map,ui);
         motion.draw(canvas,art);
+        new BattleHud(canvas,v,null).paint();
+        motion.drawCards(canvas,this);
     }
     private void drawScene(){
         boolean battle=v.battle();
-        SceneCache.draw(g,r==null?art.sky:battle?art.stages[r.map]:art.maps[r.map],0,0,1440,810);
-        rect(g,grad(0,alpha(INK,battle?.52:.84),810,alpha(INK,battle?.2:.68)),0,0,1440,810);
-        if(!ui.reduced)Skin.sparks(g,ui.clock,0,1430);
+        if(battle){
+            Stage.backdrop(g,art,r.map,true);
+            BattleScene.air(g,r.map,ui);
+        }
+        else{
+            SceneCache.draw(g,r==null?art.sky:art.maps[r.map],0,0,1440,810);
+            rect(g,grad(0,alpha(INK,.84),810,alpha(INK,.68)),0,0,1440,810);
+            if(!ui.reduced)Skin.sparks(g,ui.clock,0,1430);
+        }
         if(v.onMap())scroll.draw(g);
-        else if(battle)new RaidBattle(g,v,art).draw();
+        else if(battle){
+            new RaidBattle(g,v,art).draw();
+            if(v.fading!=null&&ui.focus<FIRST)v.fading.draw(g,v.fadeAge,v.fadeLane);
+        }
         else{
             rect(g,alpha(INK,.9),0,0,1440,77);
             rect(g,alpha(GOLD,.48),0,76,1440,1);
             button(BACK,v.inventory?"返回探索":"返回 [Esc]",102,38,156,false);
             if(r!=null){
                 header();
-                if(v.salvage.room())v.salvage.drawSearch(g);
-                else if(!v.inventory&&r.route.zone!=null)new ZonePaint(g,v,art).draw();
+                if(v.salvage.room()){
+                    v.salvage.drawSearch(g);
+                    RelicIcon.raid(g,v,art,105,44);
+                }else if(!v.inventory&&r.route.zone!=null){
+                    new ZonePaint(g,v,art).draw();
+                    RelicIcon.raid(g,v,art,98,36);
+                }
                 else{
                     tabs();
                     if(v.salvage.grid())v.salvage.drawGrid(g);
+                    else if(v.inventory&&(v.group.equals("遗物")||v.group.equals("探索牌")))KitPaint.draw(g,v,art);
                     else list();
                 }
                 footer();
@@ -167,7 +183,8 @@ final class RaidPaint {
             int hp=v.battle()?r.route.fight.hp:r.hp;
             icon(g,"heart",514,38,.92,GOLD);
             label(hp+" / "+r.maxHp,587,38,109,21,hp*3<=r.maxHp?RED:BONE);
-            label("金币 "+r.gold+"     威胁 "+r.route.threat,758,38,218,20,BONE);
+            label("金币 "+r.gold,758,23,218,18,GOLD);
+            label("威胁 "+r.route.threat+"  ·  "+r.route.danger(),758,52,218,17,r.route.threat>=20?RED:BONE);
             deckButton(944,38);
             if(r.route.inventoryAllowed())button(BAG,v.inventory?"继续探索 [I]":"行囊 [I]",1090,38,146,false);
         }else label("金库  "+r.bank+"      藏品  "+r.vault.size()+"      成功撤离  "+r.escapes+" 次",820,38,690,22,BONE);
@@ -214,7 +231,7 @@ final class RaidPaint {
                     if(item.card()){
                         cover(cardArt(item.code),74,226+raise,302,153);
                         line(g,rim,2,new Rectangle(74,226+raise,302,153));
-                    }else sprite(item.kind.equals("mystery")?art.seal:art.chest,225,403+raise,264,206);
+                    }else sprite(art.loot(item),225,403+raise,264,206);
                     label(item.label(),225,195,320,21,rim);
                 }else if(pic==art.chest)sprite(pic,225,467,326,280);
                 else cover(pic,50,170,350,300);
@@ -266,22 +283,22 @@ final class RaidPaint {
         text(g,"远征手记",720,124,BRUSH,48,GOLD);
         String[][] rows={
             {"出发","确认角色后选 1 张初始牌，再选地图。没有收藏品和实体牌也能直接出发。"},
-            {"搜寻","每间房免费搜 3 次。空格跳过揭晓。威胁满 20 后，下一场普通战会变成追猎战。"},
+            {"搜寻","每间房免费搜 3 次。威胁 20 触发追猎，60 封锁付费传送，100 开始倒计时。"},
             {"战斗","每回合抽 5 张，恢复 3 能量。数字键出牌，空格结束。剩余护盾通常会清空。"},
-            {"搭配","同一副职最多 2 张牌，S 级限本职。战士破甲或叠盾，刺客叠毒或刻印，法师火冰。"},
+            {"遗物","K 免费三选一，最多激活 6 件。用封印石保留紫色以上遗物，常规出发可带 2 件。"},
             {"行囊","按 I 打开行囊，拖拽物品，按 R 旋转。临时牌要封印才能带走，保险箱防止阵亡损失。"},
             {"撤离","第 5、10 层可以带走战利品，第 15 层需击败首领。阵亡仅保留保险箱与投保装备。"},
             {"牌库","常规出发可带 3 张实体牌，合计最多 5 点。D / C / B / A / S 分别占 1 / 1 / 2 / 3 / 5 点。"},
-            {"区域","第 1、6、11、16 层选路前可按 X 探索区域。Esc 保存离开，按 E 续玩。"}
+            {"区域","第 1、6、11、16 层选路前按 X 探索区域，按 P 使用探索牌。Esc 保存离开，按 E 续玩。"}
         };
         if(r!=null&&r.active&&r.route.zone!=null)rows=new String[][]{
             {"移动","点击青色相邻地点移动，每次消耗 1 回合。可回头，已搜索的物品不会刷新。"},
             {"侦察","侦察揭开附近迷雾并记录相邻冒险者的生命、物资估值和招牌卡。"},
             {"相遇","进入红签地点可以交易、交换情报、付费劝离或决斗。也可直接离开。"},
-            {"争夺","冒险者会搜走容器中的物品，彼此决斗或自行撤离。箱子标记代表遗留物资。"},
+            {"探索","P 查看探索牌，K 查看遗物。疾行节省移动回合，寻宝标出当前物资最值钱的地点。"},
             {"决斗","双方每回合 3 能量、抽 5 张。对方计划保密，回合后公开出牌顺序。"},
             {"逃离","对方低血或带着贵重物品时可能撤离。冻结可拖延一轮。胜利后可搜真实行囊。"},
-            {"时间","一场决斗消耗 2 回合。第 21 回合起威胁上升，第 31 回合起每步损失 3 点生命。"},
+            {"时间","一场决斗消耗 2 回合。第 11 回合起威胁上升，第 31 回合起每步损失 3 点生命。"},
             {"出口","返回主路继续远征，本段区域关闭。右上角地下通道可撤离归仓，深渊除外。"}
         };
         for(int i=0;i<rows.length;i++){

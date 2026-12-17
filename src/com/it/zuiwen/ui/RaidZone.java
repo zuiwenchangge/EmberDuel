@@ -19,6 +19,26 @@ final class RaidZone implements Serializable {
     final ArrayList<String> log=new ArrayList<>();
     final Random rng;
     int turn,pos,known,visited;
+    int treasure=-1,stealth,stasis;
+    boolean haste;
+    int bestSite(){
+        int target=-1,best=-1;
+        for(int i=0;i<count();i++){
+            if(remaining(i)==0)continue;
+            int value=0;
+            for(var item:stock.get(i))value+=item.value;
+            for(var item:left.get(i))value+=item.value;
+            if(value>best){target=i;best=value;}
+        }
+        return target;
+    }
+    void discover(){
+        for(int n=0;n<2;n++){
+            int near=-1;
+            for(int i=0;i<count();i++)if(!seen(i)&&(near<0||distance(pos,i)<distance(pos,near)))near=i;
+            if(near>=0)known|=1<<near;
+        }
+    }
     Rival duelist;
     RaidZone(RaidRoute m){
         stage=m.floor/5;
@@ -53,6 +73,14 @@ final class RaidZone implements Serializable {
         Collections.shuffle(spawns,rng);
         int n=new int[]{2,3,4,2}[stage]+rng.nextInt(stage==1||stage==2?3:2);
         for(int i=0;i<n;i++)rivals.add(new Rival(types.get(i),i==0?1:spawns.get(i-1),stage));
+        var kit=m.r.kit;
+        for(int i=1;i<count()-1;i++){
+            if(sites[i]==4)stock.get(i).add(RaidKit.stone());
+            if(sites[i]==4||sites[i]==7)stock.get(i).add(RaidKit.roll(kit.random,stage));
+        }
+        int card=3+stage;
+        kit.charges[card]++;
+        news("获得 "+RaidKit.SKILLS[card]+" · 按 P 使用");
         reveal(0,1);
         news("进入"+name+"，发现 "+n+" 名冒险者");
     }
@@ -81,7 +109,7 @@ final class RaidZone implements Serializable {
         if(a.leaving()||turn>=24)return count()-1;
         if(a.kind==0||a.kind==3||a.kind==5)
             for(var target:rivals)if(target!=a&&target.pos>=0&&target.rich())return target.pos;
-        if(Rival.TYPES[a.kind].equals("掠夺者")&&distance(a.pos,pos)<=2)return pos;
+        if(stealth==0&&Rival.TYPES[a.kind].equals("掠夺者")&&distance(a.pos,pos)<=2)return pos;
         int best=count()-1,score=-999;
         for(int i=1;i<count()-1;i++){
             if(remaining(i)==0)continue;
@@ -131,12 +159,14 @@ final class RaidZone implements Serializable {
         for(int i=0;i<cost;i++){
             turn++;
             if(turn==11||turn==21||turn==26||turn==31)news("区域进入"+phase());
-            if(turn>30){
-                m.r.hp=Math.max(0,m.r.hp-3);
-                if(m.r.hp==0){m.r.finish(false);return;}
+            if(stasis>0)stasis--;
+            else{
+                if(!m.stepDanger())return;
+                if(turn>30&&!m.r.suffer(3))return;
+                if(turn>=11)m.raise(turn>=21?2:1);
             }
-            if(turn>=21)m.threat++;
             for(var a:rivals)move(a);
+            if(stealth>0)stealth--;
         }
     }
     void finishDuel(RaidRoute m){
@@ -159,8 +189,8 @@ final class RaidZone implements Serializable {
         Raid r=m.r;
         for(int i=0;i<count();i++){
             int to=i;
-            add(out,"前往 "+(i+1),"移动消耗 1 回合",distance(pos,i)!=1?null:()->{
-                pos=to;reveal(pos,1);advance(m,1);
+            add(out,"前往 "+(i+1),haste?"疾行生效，本次移动免费":"移动消耗 1 回合",distance(pos,i)!=1?null:()->{
+                pos=to;reveal(pos,1);if(haste)haste=false;else advance(m,1);
             },false);
         }
         boolean cache=!left.get(pos).isEmpty(),locked=sites[pos]==7&&!cache;
@@ -171,7 +201,9 @@ final class RaidZone implements Serializable {
             m.container=SITES[sites[pos]]+" · "+what;
             int take=cache?Math.min(4,source.size()):1;
             while(take-->0)m.loot.add(source.remove(0));
-            if(locked)m.threat+=8;
+            if(!cache&&sites[pos]==1)news(r.kit.bookshelf());
+            if(locked)m.raise(8);
+            m.extraFind();
             advance(m,time);
         },locked);
         add(out,"侦察 · 1 回合","揭开周围迷雾",()->{
@@ -185,7 +217,8 @@ final class RaidZone implements Serializable {
         if(a==null)return;
         add(out,"发起决斗","决斗结算消耗 2 回合。胜利可搜查实际行囊，阵亡会失去未保护的物品。",()->{
             duelist=a;
-            m.fight=new RaidFight(r.job,r.hp,0,m.floor+1,r.codes(),r.rng.nextLong(),r.equipped("sword"),r.equipped("armor"),r.maxHp);
+            m.fight=new RaidFight(r.job,r.hp,0,m.floor+1,r.kit.combatDeck(r),r.rng.nextLong(),r.equipped("sword"),r.equipped("armor"),r.maxHp);
+            r.kit.prepare(r,m.fight);
             m.fight.forgeDamage=r.forge("sword");m.fight.shield+=2*r.forge("armor");
             m.fight.pair(a.fighter(rng),a.rich());
         },true);

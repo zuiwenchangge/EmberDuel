@@ -32,7 +32,7 @@ public final class Duel {
         return switch(foe){
             case 5 -> "命中吸血 30%";
             case 6 -> "每 3 回合防御";
-            case 7 -> "每 4 回合双倍伤害";
+            case 7 -> "每 4 回合连续攻击两次";
             case 8 -> "半血后伤害 +40%";
             case 9 -> "首次倒下复活 1/3 血";
             default -> "";
@@ -152,7 +152,8 @@ public final class Duel {
     private boolean wounded(){return enemy.HP*2<=enemy.maxHP;}
 
     // 在扣费之前计算，保证手牌预览和实际结算使用同一组数值。
-    private int rawDamage(int card){
+    private int rawDamage(int card){return rawDamage(card,true);}
+    private int rawDamage(int card,boolean includeMark){
         int power=attack(),armor=enemy.defense;
         if(card==1){
             power=switch(kit.selected(1)){
@@ -177,7 +178,7 @@ public final class Duel {
         if(kit.active(ASH)&&hero.HP*2<=hero.maxHP)power+=4;
         if(kit.active(GLASS)&&round%3==0)power+=5;
         if(kit.style()==TOXIN&&card==0)power+=4*effects.layers();
-        if(kit.style()==SHADE&&effects.rounds()>0)power+=attack()*80/100;
+        if(includeMark&&kit.style()==SHADE&&effects.rounds()>0)power+=attack()*80/100;
         int raw=rules.calculateDamage(power,armor);
         return kit.style()==SUNDER&&effects.rounds()>0?raw*13/10:raw;
     }
@@ -250,7 +251,15 @@ public final class Duel {
         return hero.HP-before;
     }
 
-    public int play(int card) {
+    // 先按原规则计算整次攻击，避免防御、取整、消耗在追击上再算一次。
+    int shadowFollow(int card){
+        if(card>=2||kit.style()!=SHADE||effects.rounds()==0)return 0;
+        int raw=rawDamage(card,false);
+        int first=enemy.defending?Math.max(1,raw/2):raw;
+        return first>=enemy.HP?0:damage(card)-first;
+    }
+    public int play(int card){return play(card,0);}
+    int play(int card,int follow) {
         if (!playable(card)) throw new IllegalStateException("不可用的技能");
         int amount=card==2?healing(kit.selected(2)==DRAIN?random.nextInt(21):0):rawDamage(card);
         if (card > 0) {
@@ -266,11 +275,19 @@ public final class Duel {
             return restored;
         }
         int hit=enemy.defending?Math.max(1,amount/2):amount;
-        enemy.takeDamage(amount);
-        log.add(skill + "  ·  造成 " + hit + " 点伤害");
+        if(follow>0)enemy.defending=false; // hit 已经包含防御减免
+        enemy.takeDamage(follow>0?hit-follow:amount);
+        log.add(skill + "  ·  造成 " + (hit-follow) + " 点伤害");
         if(kit.active(FLAME))hero.heal(3);
+        if(follow==0)resolve(card);
+        else lastTick=0;
+        return hit-follow;
+    }
+
+    void followShadow(int card,int follow){
+        enemy.takeDamage(follow);
+        log.add("影印  ·  追加 "+follow+" 点伤害");
         resolve(card);
-        return hit;
     }
 
     // 持续伤害发生在玩家行动后、敌方行动前。有效进食也推进状态。
@@ -383,7 +400,14 @@ public final class Duel {
         };
     }
 
-    public int counter() {
+    boolean doubleStrike(){return special&&(foe==1||foe==7)&&!(effects.frozen()&&!boss());}
+    int firstStrike(){
+        int total=threat();
+        // 护盾优先挡住第一段，寒冷/装备带来的奇数余量归第二段。
+        return Math.max(0,(total+effects.shield())/2-effects.shield());
+    }
+    public int counter(){return counter(0);}
+    int counter(int follow) {
         int hit = threat();
         if(effects.frozen()&&!boss()){
             log.add("冻结  ·  敌人跳过行动");
@@ -415,6 +439,7 @@ public final class Duel {
                 enemy.HP+=gain;
                 if(gain>0)log.add("龙噬  ·  魔龙恢复 "+gain);
             }
+            hit-=follow;
             hero.takeDamage(hit);
             log.add("敌方" + intent() + "  ·  失去 " + hit + " 生命");
         }

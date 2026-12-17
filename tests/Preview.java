@@ -47,6 +47,7 @@ public class Preview {
     }
     static void click(int x,int y) {
         ui.dispatchEvent(new MouseEvent(ui,MouseEvent.MOUSE_PRESSED,0,0,x,y,1,false,MouseEvent.BUTTON1));
+        if(ui.raid.held>=0)ui.dispatchEvent(new MouseEvent(ui,MouseEvent.MOUSE_RELEASED,0,0,x,y,1,false,MouseEvent.BUTTON1));
     }
     static void clickButton(int id){
         Rectangle r=ui.buttons.get(id);

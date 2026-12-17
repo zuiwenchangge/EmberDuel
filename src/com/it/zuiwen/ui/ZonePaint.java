@@ -48,7 +48,9 @@ final class ZonePaint {
         }else (z.seen(i)?MARK[z.sites[i]]:RaidStamp.MIST).draw(g,x,y,1.37,paper);
         String label=z.seen(i)?RaidZone.SITES[z.sites[i]]:"未知";
         if(z.visited(i)&&z.sites[i]!=8&&z.sites[i]!=0)label+=" · "+z.remaining(i);
+        label=(i+1)+" "+label;
         if(here)label="你 · "+label;
+        if(z.treasure==i&&z.remaining(i)>0){rim=GOLD;gem(g,x-43,y-29,11,GOLD);}
         var tag=cut(x-84,y+35,168,30,7);fill(g,DEEP,tag);line(g,alpha(rim,.7),1,tag);
         text(g,label,x,y+50,UI,17,rim);
         if(z.seen(i)&&!z.left.get(i).isEmpty())g.drawImage(art.chest,x-71,y-20,44,40,null);
@@ -103,7 +105,8 @@ final class ZonePaint {
         rect(g,alpha(GOLD,.42),965,558,410,1);
         text(g,RaidZone.EVENTS[z.event]+"  ·  "+RaidZone.DETAILS[z.event],1172,586,UI,18,SUN);
         action(2,1060,639,210,false);action(3,1284,639,210,false);
-        text(g,z.turn>=26?"超时后每回合失去 3 生命":"返回主路后，本段区域将关闭",1172,687,UI,18,z.turn>=26?RED:DIM);
+        String buff=(z.haste?"疾行  ":"")+(z.stealth>0?"隐匿 "+z.stealth+"  ":"")+(z.stasis>0?"冰封 "+z.stasis:"");
+        text(g,!buff.isBlank()?buff:z.turn>=26?"超时后每回合失去 3 生命":"返回主路后，本段区域将关闭",1172,687,UI,18,z.turn>=26?RED:DIM);
         
     }
 }

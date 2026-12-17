@@ -16,6 +16,7 @@ final class CombatMotion {
     final RaidFight before;
     private RaidFight after;
     final int slot;
+    final CardDiscard discard;
     private final boolean turn,strike,ranged,dotOnly,heavy;
     private final Color tint;
     private final int dir,target,origin;
@@ -28,13 +29,11 @@ final class CombatMotion {
         before=scene.route.fight;
         turn=action==before.hand.size();
         slot=turn?-1:action;
+        discard=new CardDiscard(before,slot);
         int code=turn?-1:before.hand.get(action)%100;
         int hit=turn?before.attack():0;
         dotOnly=turn&&before.enemyHp<=before.poison+(before.burn>0?4:0);
-        strike=turn?!dotOnly&&hit>0:switch(code){
-            case 1,5,6,8,9,13,17,21,23,25,26,28 -> false;
-            default -> true;
-        };
+        strike=turn?!dotOnly&&hit>0:RaidCards.kind(code)==RaidCards.Kind.ATTACK;
         heavy=turn?hit>=12: RaidCards.cost(code)>1;
         ranged=turn?before.foe==3||before.foe==9||Duel.isBoss(before.foe):scene.job==2;
         dir=turn?-1:1;
@@ -48,24 +47,104 @@ final class CombatMotion {
                     default -> scene.job==0?c(0x63ffda):scene.job==1?c(0xffb54f):VIOLET;
                 };
     }
-    void resolve(RaidFight result){after=result;}
-    RaidFight visible(){return age<IMPACT?before:after;}
+    private CardDeal draw;
+    BattleNumber changes;
+    private RaidFight[] frames;
+    private BattleNumber[] hits;
+    int extra(){return hits==null?0:(hits.length-1)*Combo.GAP;}
+    BattleNumber currentHit(){return age<IMPACT?null:hits[index()];}
+    int hitAge(){return age-IMPACT-index()*Combo.GAP;}
+    int lastImpact(){return IMPACT+extra();}
+    private int index(){return min(extra()/Combo.GAP,max(0,(age-IMPACT)/Combo.GAP));}
+    private RaidFight prior(int i){return i==0?before:frames[i-1];}
+    private void sequence(boolean feather){
+        int count=after.impacts==null?1:after.impacts.size();
+        frames=new RaidFight[count];
+        hits=new BattleNumber[count];
+        for(int i=0;i<count;i++){
+            boolean last=i==count-1;
+            if(last)frames[i]=after;
+            else{
+                var part=after.impacts.get(i);
+                var f=frames[i]=before.simulation();
+                f.hp=part.hp();f.enemyHp=part.enemyHp();
+                f.shield=part.shield();f.enemyShield=part.enemyShield();
+                if(turn){f.discard.addAll(f.hand);f.hand.clear();}
+                else{
+                    f.hand.remove(slot);
+                    f.energy=after.energy;
+                    f.discard=after.discard;f.exhaust=after.exhaust;
+                }
+            }
+            hits[i]=BattleNumber.changes(prior(i),frames[i],last&&feather);
+        }
+        changes=hits[count-1];
+    }
+    void resolve(RaidFight result){
+        resolve(result,false);
+    }
+    void resolve(RaidFight result,boolean feather){
+        after=result;
+        sequence(feather);
+        discard.exhausted=after.exhaust.size()>before.exhaust.size();
+        // 出牌只从原手牌移除一张，换回合则全部重抽。按数量判定，重复牌也有独立动画。
+        int first=turn?0:before.hand.size()-1;
+        int count=after.hand.size()-first;
+        if(count>0&&!lethal()&&!after.escaped){
+            CardRecycle refill=null;
+            int old=before.draw.size();
+            if(count>old){
+                // 换回合时余牌先入堆。触发抽牌的技能牌则在效果结束后才弃掉。
+                int stock=after.draw.size()+count-old;
+                int wait=turn?discard.lastArrival()-lastImpact():0;
+                refill=new CardRecycle(old,stock,wait);
+                painted=null;
+            }
+            draw=new CardDeal(first,count,false,refill);
+        }
+    }
+    CardRecycle recycle(){return draw==null?null:draw.recycle;}
+    void drawCards(Graphics2D g,RaidPaint p){
+        int elapsed=age-lastImpact();
+        discard.draw(g,p,age);
+        var refill=recycle();
+        if(refill!=null)refill.draw(g,elapsed);
+        if(deal()!=null)draw.draw(g,p,visible(),elapsed);
+        if(refill!=null){
+            int left=refill.oldDraw+refill.arrived(elapsed)-draw.drawn(elapsed);
+            int right=before.discard.size()+discard.landed(age)-refill.launched(elapsed);
+            RaidBattle.badge(g,CardDeal.PILE_X,left);
+            RaidBattle.badge(g,CardDiscard.PILE_X,right);
+        }
+    }
+    CardDeal deal(){return age<lastImpact()?null:draw;}
+    RaidFight visible(){return age<IMPACT?before:frames[index()];}
     private boolean lethal(){return after!=null&&(after.hp<=0||after.enemyHp<=0);}
     boolean advance(long dt,Sound sound){
         int last=age;
-        age=(int)min(age+dt,after==null?122:IMPACT+DEFEAT);
-        if(last<125&&age>=125&&strike)sound.play(AIR);
-        if(last<IMPACT&&age>=IMPACT){
-            sound.play(!strike?(dotOnly?Sound.Cue.FIRE:after.hp>before.hp?HEAL:GUARD):
-                    turn?(after.hp==before.hp?GUARD:HURT):heavy?CRUSH:ranged?Sound.Cue.FIRE:CUT);
+        age=(int)min(age+dt,after==null?122:lastImpact()+max(DEFEAT,draw==null?0:draw.duration));
+        if(after==null)return false;
+        if(recycle()!=null){
+            int at=lastImpact()+recycle().start;
+            if(last<at&&age>=at)sound.play(DEAL);
+        }
+        for(int i=0;i<hits.length;i++){
+            int at=IMPACT+i*Combo.GAP;
+            int windup=at-(i==0?123:98);
+            if(last<windup&&age>=windup&&strike)sound.play(AIR);
+            if(last<at&&age>=at){
+                var hit=hits[i];
+                sound.play(!strike?(dotOnly?Sound.Cue.FIRE:hit.hero()<0?HEAL:GUARD):
+                        turn?(hit.hero()==0?GUARD:HURT):hit.enemy()==0?GUARD:heavy?CRUSH:ranged?Sound.Cue.FIRE:CUT);
+            }
         }
         if(lethal()){
-            if(last<IMPACT+481&&age>=IMPACT+481)sound.play(CRUSH);
-            if(age<IMPACT+DEFEAT)return false;
+            if(last<lastImpact()+481&&age>=lastImpact()+481)sound.play(CRUSH);
+            if(age<lastImpact()+DEFEAT)return false;
             sound.play(after.hp<=0?LOSE:WIN);
             return true;
         }
-        return age>=(strike?heavy?710:620:546);
+        return age>=extra()+(strike?heavy?710:620:546)&&(draw==null||age>=lastImpact()+draw.duration);
     }
     private static double ease(double t){
         t=clamp(t);
@@ -97,80 +176,80 @@ final class CombatMotion {
             int py=base-9-(int)((12+i*47%81)*4*u*(1-u));
             gem(g,px,py,2+i%4,alpha(i%3==0?GOLD:FIRE,(1-u)*.84));
         }
-        Stage.dissolve(g,center,clamp((t-.61)/.39));
-    }
-    void playedCard(Graphics2D g,RaidPaint paint){
-        if(slot<0||age>=IMPACT)return;
-        int n=before.hand.size();
-        double offset=(slot-(n-1)/2.)*min(176,752./max(1,n-1));
-        double u=ease(age/(double)IMPACT);
-        var a=(Graphics2D)g.create();
-        a.translate(720+offset*(1-u),609+offset*offset*.00018-227*u);
-        a.rotate(offset*.00048*(1-u));
-        a.setComposite(AlphaComposite.SrcOver.derive((float)(1-ease((u-.32)/.65))));
-        RaidCardFace.draw(a,paint,before.hand.get(slot),0,0,1.02-.68*u,true,false,null);
-        a.dispose();
+        Stage.dissolve(g,center,base,clamp((t-.61)/.39));
     }
     void draw(Graphics2D g,Art art){
-        double t=age-IMPACT;
+        int segment=index();
+        var chain=new Combo(age,IMPACT,extra());
+        double t=chain.hitTime();
+        RaidFight state=visible(),prev=prior(segment);
+        BattleNumber hit=hits==null?null:hits[segment];
         double power=sin(PI*clamp(age/546.));
         var world=(Graphics2D)g.create();
         double shock=t<0?0:pow(1-clamp(t/172),2)*(heavy?9:5);
         if(strike||dotOnly)world.translate(shock*sin(.095*t),shock*.5*sin(.069*t));
-        hero(world,art,t);
+        hero(world,art,chain,hit);
         var enemy=art.monsters[before.foe];
-        boolean dead=t>=0&&after.enemyHp<=0;
-        boolean hurt=t>=0&&(after.enemyHp<before.enemyHp||dotOnly||dead);
+        boolean dead=t>=0&&state.enemyHp<=0;
+        boolean blocked=t>=0&&!turn&&strike&&hit.enemy()==0&&(prev.enemyShield>state.enemyShield||chain.extra()>0);
+        boolean hurt=t>=0&&(hit.enemy()>0||dotOnly||dead||blocked);
         boolean counter=turn&&strike;
-        if(before.rival==null)enemy.draw(world,FOE,472,294,t,counter,hurt,dead,heavy);
+        if(before.rival==null){
+            if(counter&&!dead)enemy.attack(world,FOE,Stage.RAID_FLOOR,enemy.raidSize(),HERO,chain,heavy);
+            else if(hurt)enemy.react(world,FOE,Stage.RAID_FLOOR,enemy.raidSize(),chain,heavy,blocked,dead);
+            else enemy.draw(world,FOE,Stage.RAID_FLOOR,enemy.raidSize(),t,false,false,false,heavy);
+        }
         else{
             var flip=(Graphics2D)world.create();flip.translate(1440,0);flip.scale(-1,1);
             var actor=art.attacks[before.rival.job];
-            if(dead||hurt&&!counter)actor.react(flip,HERO,472,305,t,heavy,false,dead);
+            if(dead||hurt&&!counter)actor.react(flip,HERO,Stage.RAID_FLOOR,Stage.HERO_SIZE,chain,heavy,blocked,dead);
             else if(counter){
-                actor.draw(flip,HERO,472,305,age);
-                actor.release(flip,HERO,472,305,FOE,age,tint);
-            }else actor.idle(flip,HERO,472,305);
+                actor.attack(flip,HERO,Stage.RAID_FLOOR,Stage.HERO_SIZE,chain);
+                actor.release(flip,HERO,Stage.RAID_FLOOR,Stage.HERO_SIZE,FOE,chain,tint);
+            }else actor.idle(flip,HERO,Stage.RAID_FLOOR,Stage.HERO_SIZE);
             flip.dispose();
         }
-        if(strike&&!turn)art.attacks[scene.job].release(world,HERO,472,315,FOE,age,tint);
-        if(counter&&before.rival==null)enemy.effect(world,FOE,472,294,HERO,t,heavy);
+        if(strike&&!turn)art.attacks[scene.job].release(world,HERO,Stage.RAID_FLOOR,Stage.HERO_SIZE,FOE,chain,tint);
         if(!strike&&!dotOnly&&power>0){
-            glow(world,origin,334,157,alpha(tint,power*.32));
-            for(int i=0;i<3;i++){
-                int y=465-(int)(power*(24+i*44));
+            glow(world,origin,Stage.RAID_FLOOR-132,157,alpha(tint,power*.32));
+            for(int ring=0;ring<3;ring++){
+                int y=Stage.RAID_FLOOR-7-(int)(power*(24+ring*44));
                 line(world,alpha(tint,power*.79),2,new Ellipse2D.Double(origin-123,y-21,246,42));
             }
-            for(int i=0;i<14;i++)gem(world,origin+(int)(115*cos(i*2.4+age*.004)),465-(age/2+i*41)%260,5,alpha(tint,power));
+            for(int j=0;j<14;j++)gem(world,origin+(int)(115*cos(j*2.4+age*.004)),Stage.RAID_FLOOR-7-(age/2+j*41)%260,5,alpha(tint,power));
         }
         if(t>=0){
             if(strike||dotOnly)impact(world,t);
-            if(turn&&before.shield>0&&strike)guard(world,HERO,t);
-            if(!turn&&before.enemyShield>0&&strike)guard(world,FOE,t);
-            if(turn&&after.enemyHp<before.enemyHp&&!dotOnly&&t<225)
-                glow(world,FOE,340,115,alpha(before.poison>0?MINT:FIRE,.52*(1-t/225)));
+            if(turn&&prev.shield>0&&strike)guard(world,HERO,t);
+            if(!turn&&prev.enemyShield>0&&strike)guard(world,FOE,t);
+            if(turn&&state.enemyHp<prev.enemyHp&&!dotOnly&&t<225)
+                glow(world,FOE,Stage.RAID_FLOOR-132,115,alpha(before.poison>0?MINT:FIRE,.52*(1-t/225)));
         }
         world.dispose();
-        if(t>=0)numbers(g,t);
+        if(age>=IMPACT){
+            if(segment>0)hits[segment-1].draw(g,age-IMPACT-(segment-1)*Combo.GAP,(segment-1)%2);
+            numbers(g,age-IMPACT-segment*Combo.GAP,hit,prev,state,segment);
+        }
     }
-    private void hero(Graphics2D g,Art art,double t){
+    private void hero(Graphics2D g,Art art,Combo chain,BattleNumber hit){
+        double t=chain.hitTime();
         var actor=art.attacks[scene.job];
-        boolean dead=t>=0&&after.hp<=0;
+        boolean dead=t>=0&&visible().hp<=0;
         if(dead||turn&&strike&&t>=0){
-            actor.react(g,HERO,472,315,t,heavy,after.hp==before.hp,dead);
-        }else if(turn||age>=620){
-            actor.idle(g,HERO,472,315);
+            actor.react(g,HERO,Stage.RAID_FLOOR,Stage.HERO_SIZE,chain,heavy,hit.hero()==0,dead);
+        }else if(turn||!chain.linking()&&chain.age()>=620){
+            actor.idle(g,HERO,Stage.RAID_FLOOR,Stage.HERO_SIZE);
         }else if(strike){
-            actor.draw(g,HERO,472,315,age);
+            actor.attack(g,HERO,Stage.RAID_FLOOR,Stage.HERO_SIZE,chain);
         }else{
-            actor.prepare(g,HERO,472,315,age);
+            actor.prepare(g,HERO,Stage.RAID_FLOOR,Stage.HERO_SIZE,age);
         }
     }
     private void impact(Graphics2D g,double t){
         if(t>=318)return;
         double u=t/318,k=1-pow(1-u,3);
         var a=(Graphics2D)g.create();
-        a.translate(target,332);
+        a.translate(target,Stage.RAID_FLOOR-136);
         a.setComposite(AlphaComposite.SrcOver.derive((float)(1-u)));
         glow(a,0,0,heavy?186:145,alpha(tint,.79));
         double radius=25+k*(heavy?145:109);
@@ -184,7 +263,7 @@ final class CombatMotion {
         }
         if(!ranged&&!dotOnly){
             a.scale(dir,1);
-            a.rotate(.77);
+            a.rotate(index()%2==0?.77:-.77);
             int length=(int)(130+127*k);
             fill(a,tint,poly(-length,4,0,-23,length,-4,0,23));
             fill(a,Color.WHITE,poly(-length,4,0,-7,length,-4,0,7));
@@ -195,21 +274,20 @@ final class CombatMotion {
         if(t>=255)return;
         var a=(Graphics2D)g.create();
         a.setComposite(AlphaComposite.SrcOver.derive((float)(1-t/255)));
-        icon(a,"shield",x+(x==HERO?91:-91),338,3.8,CYAN);
+        icon(a,"shield",x+(x==HERO?91:-91),Stage.RAID_FLOOR-136,3.8,CYAN);
         a.dispose();
     }
-    private void numbers(Graphics2D g,double t){
+    private void numbers(Graphics2D g,double t,BattleNumber hit,RaidFight prev,RaidFight state,int i){
+        hit.draw(g,t,i%2);
         double u=clamp(t/(lethal()?537.:strike?365.:295.));
         if(u>=1)return;
         var a=(Graphics2D)g.create();
         a.setComposite(AlphaComposite.SrcOver.derive((float)clamp((1-u)*4)));
-        int y=188-(int)(61*(1-pow(1-u,2))),size=(int)(46+13*sin(PI*clamp(u*4)));
-        int loss=before.enemyHp-after.enemyHp,damage=before.hp-after.hp;
-        if(loss!=0)text(a,(loss<0?"+":"−")+abs(loss),906,y,NUM,size,loss<0?MINT:GOLD);
-        if(damage!=0)text(a,(damage<0?"+":"−")+abs(damage),534,y,NUM,size,damage<0?MINT:FIRE);
+        int y=188-(int)(61*(1-pow(1-u,2)));
+        int loss=hit.enemy(),damage=hit.hero();
         if(damage==0&&turn&&strike)text(a,"格挡",478,y,KAI,35,CYAN);
-        if(!turn&&strike&&loss==0&&before.enemyShield>after.enemyShield)text(a,"格挡",961,y,KAI,35,CYAN);
-        if(!turn&&after.shield>before.shield)text(a,"护盾 +"+(after.shield-before.shield),482,y+49,UI,28,CYAN);
+        if(!turn&&strike&&loss==0&&prev.enemyShield>state.enemyShield)text(a,"格挡",961,y,KAI,35,CYAN);
+        if(!turn&&state.shield>prev.shield)text(a,"护盾 +"+(state.shield-prev.shield),482,y+(damage==0?49:0),UI,28,CYAN);
         if(!strike&&!dotOnly&&damage==0&&after.shield<=before.shield)
             text(a,turn?before.intent().split(" · ")[0]:RaidCards.name(before.hand.get(slot)),origin+dir*160,y,KAI,30,tint);
         a.dispose();

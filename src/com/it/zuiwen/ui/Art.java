@@ -21,6 +21,36 @@ final class Art {
     final BufferedImage[] windup=new BufferedImage[bodies.length],attack=new BufferedImage[15],
             hurt=new BufferedImage[15],flash=new BufferedImage[15];
     final BufferedImage[] treasures=new BufferedImage[18];
+    final BufferedImage[] relics=new BufferedImage[8],talents=new BufferedImage[3],collectibles=new BufferedImage[21];
+    private final java.util.Map<String,BufferedImage> provisions;
+    BufferedImage loot(RaidItem item){
+        if(item.relic())return relics[item.code];
+        if(item.kind.equals("treasure")&&item.code>0&&item.code<=collectibles.length)
+            return collectibles[item.code-1];
+        return provisions.getOrDefault(item.kind,seal);
+    }
+    private static BufferedImage[] lootSheet(int id,int n){
+        var sheet=read("cel-loot-"+id);
+        // 两张原画带浅色雾底，用透明度分离，保留角色同色的白瓷高光。
+        matte(sheet,id==0||id==2?166:32,241);
+        var tiles=new BufferedImage[n*n];
+        int w=sheet.getWidth()/n;
+        for(int i=0;i<tiles.length;i++){
+            int x=i%n*w,y=i/n*w;
+            // 契约的左边卷角越过标准分格。
+            if(id==0&&(i==5||i==6))x-=11;
+            int left=w,right=0,top=w,bottom=0;
+            for(int a=0;a<w;a++)for(int b=0;b<w;b++){
+                if((sheet.getRGB(x+a,y+b)>>>24)<96)continue;
+                left=Math.min(left,a);right=Math.max(right,a);
+                top=Math.min(top,b);bottom=Math.max(bottom,b);
+            }
+            int side=Math.max(right-left,bottom-top)+10;
+            var tile=pose(sheet.getSubimage(x,y,w,w),(left+right-side)/2,(top+bottom-side)/2,side,side);
+            tiles[i]=sample(tile,192,192);
+        }
+        return tiles;
+    }
     private final BufferedImage[] portraits=new BufferedImage[3],smallPortraits=new BufferedImage[3];
     final BufferedImage[] avatars=new BufferedImage[3],thumbnails=new BufferedImage[3];
     final BufferedImage[] selection={read("choose-gpt"),read("choose-claude"),read("choose-gemini")};
@@ -108,7 +138,7 @@ final class Art {
         Ink.text(g,"辉",0,1,Ink.KAI,92,Ink.c(0xffdd83));
         g.dispose();return icon;
     }
-    final BufferedImage[] maps={climb,null,null},stages={sky,null,null},omens=new BufferedImage[3];
+    final BufferedImage[] maps={climb,null,null},stages={read("stage-bell"),read("stage-frost"),read("stage-night")},omens=new BufferedImage[3];
     final BufferedImage[] atlas=new BufferedImage[3],mapBosses=new BufferedImage[3];
     Art(){this(read(WelcomeView.COVER));}
     Art(BufferedImage welcome) {
@@ -124,15 +154,7 @@ final class Art {
             var land=read(i==1?"frostcourt":"eclipse");
             int half=land.getHeight()/2;
             maps[i]=land.getSubimage(0,0,land.getWidth(),half-2);
-            stages[i]=land.getSubimage(0,half+2,land.getWidth(),half-2);
         }
-        var lords=read("sovereigns");
-        bodies[13]=pose(lords,20,2,443,497);
-        attack[13]=pose(lords,468,34,561,459);
-        hurt[13]=pose(lords,1054,23,478,477);
-        bodies[14]=pose(lords,9,529,462,470);
-        attack[14]=pose(lords,480,570,550,427);
-        hurt[14]=pose(lords,1054,549,476,450);
         var goods=read("goods");
         // 图集带有半透明雾底。收紧透明度范围，避免缩放后在深色背景上露出方框。
         for(int y=0;y<goods.getHeight();y++)for(int x=0;x<goods.getWidth();x++){
@@ -143,27 +165,32 @@ final class Art {
         for(int i=0;i<9;i++){
             int w=goods.getWidth()/3,h=goods.getHeight()/3;
             wares[i]=sample(goods.getSubimage(i%3*w,i/3*h,w,h),128,128);
-            if(i<6)treasures[i+12]=wares[i];
         }
         var elites=read("elites");
-        for(int i=0;i<5;i++){
-            bodies[i+8]=pose(elites,i%3*512,i<3?0:488,512,i<3?488:536);
-            attack[i+8]=hurt[i+8]=bodies[i+8];
-        }
         chest=sample(elites.getSubimage(1024,512,512,512),128,128);
         loadPortrait(Loadout.Job.WARRIOR,"gpt-warrior",318,113,480);
         loadPortrait(Loadout.Job.ROGUE,"claude-rogue",237,12,550);
         loadPortrait(Loadout.Job.MAGE,"gemini-mage",251,65,488);
-        BufferedImage gear=read("treasures");
-        for(int i=0;i<12;i++){
-            treasures[i]=sample(gear.getSubimage(i%4*362,i/4*362,362,362),128,128);
-        }
+        var relicSheet=lootSheet(0,4);
+        var finds=lootSheet(1,4);
+        var jewelry=lootSheet(2,4);
+        var gear=lootSheet(3,3);
+        System.arraycopy(relicSheet,0,relics,0,8);
+        System.arraycopy(relicSheet,9,talents,0,3);
+        System.arraycopy(finds,0,collectibles,0,16);
+        System.arraycopy(jewelry,0,collectibles,16,5);
+        System.arraycopy(jewelry,8,treasures,0,8);
+        treasures[8]=gear[0]; treasures[9]=gear[1];
+        treasures[10]=relics[4]; treasures[11]=gear[2];
+        System.arraycopy(gear,3,treasures,12,6);
+        System.arraycopy(treasures,12,wares,0,6);
+        wares[6]=jewelry[6];
+        provisions=java.util.Map.of("relicSeal",relicSheet[8],"key",relicSheet[12],
+                "pack",relicSheet[13],"seal",relicSheet[14],"exit",relicSheet[15],
+                "mystery",jewelry[5],"potion",jewelry[6],"charm",jewelry[7],
+                "sword",treasures[0],"armor",treasures[2]);
         BufferedImage sheet=read("events");
         for(int i=0;i<6;i++)events[i]=sheet.getSubimage(512*(i%3)+4,512*(i/3)+4,504,504);
-        BufferedImage king=read("bellking");
-        bodies[5]=pose(king,0,0,634,724);
-        attack[5]=pose(king,634,0,856,724);
-        hurt[5]=pose(king,1490,0,682,724);
         BufferedImage icons=read("provisions");
         for(int i=0;i<items.length;i++){
             BufferedImage tile=icons.getSubimage(i%3*512,i/3*512,512,512);
@@ -176,18 +203,6 @@ final class Art {
         loadCards("claude",1);
         loadCards("gemini",2);
         for(var skill:Loadout.Skill.values())classic[skill.ordinal()]=classicArt(skill);
-        var foes=read("adversaries25");
-        // 图集有半透明底雾。只在载入时收紧透明度并裁掉相邻姿势的边缘。
-        matte(foes,189,229);
-        int[] left={0,445,888,1330};
-        for(int i=0;i<4;i++){
-            int x=left[i],w=(i==3?1774:left[i+1])-x;
-            bodies[i+1]=pose(foes,x,i==1?112:0,w,i==1?340:452);
-            attack[i+1]=pose(foes,x,i==3?455:494,w,i==3?412:356);
-        }
-        var reactions=read("recoil25");
-        matte(reactions,218,240);
-        windup[1]=bodies[1];
         // 龙娘突刺时剑尖越过图集中线，按剑尖和相邻龙尾之间的空隙分帧。
         var warrior=read("gpt-warrior");
         matte(warrior,8,249);
@@ -212,15 +227,24 @@ final class Art {
         attacks[0]=new HeroMotion(0,read("gpt-warrior-attack"),read("gpt-warrior-flow"),hurt[0]);
         attacks[1]=new HeroMotion(1,read("claude-rogue-attack"),read("claude-rogue-flow"),hurt[6]);
         attacks[2]=new HeroMotion(2,read("gemini-mage-attack"),read("gemini-mage-flow"),hurt[7]);
-        int[] edges={0,446,866,1337,1774};
-        for(int i=0;i<4;i++)hurt[i+1]=pose(reactions,edges[i],450,edges[i+1]-edges[i],423);
+        // 实战、图鉴、战绩和地图首领共用同一套姿势。
+        for(int i=0;i<monsters.length;i++){
+            var sheetFrames=read("monster-"+i);
+            matte(sheetFrames,24,240);
+            var motion=new MonsterMotion(i,sheetFrames,i==7?read("shadow-idle"):null);
+            monsters[i]=motion;
+            int id=Duel.sprite(i);
+            bodies[id]=motion.idle();
+            windup[id]=motion.ready();
+            attack[id]=motion.strike();
+            hurt[id]=motion.hurt();
+        }
         for(Chapter chapter:Chapter.values()){
             var sprite=bodies[Duel.sprite(chapter.boss)];
             int h=chapter==Chapter.NIGHT?99:135,w=h*sprite.getWidth()/sprite.getHeight();
             mapBosses[chapter.ordinal()]=sample(sample(sprite,w*2,h*2),w,h);
         }
         for(int i=0;i<hurt.length;i++)flash[i]=silhouette(hurt[i]);
-        for(int i=0;i<monsters.length;i++)monsters[i]=new MonsterMotion(i,read("monster-"+i));
     }
     static BufferedImage silhouette(BufferedImage sprite){
         var mask=new BufferedImage(sprite.getWidth(),sprite.getHeight(),BufferedImage.TYPE_INT_ARGB_PRE);
@@ -280,7 +304,7 @@ final class Art {
         g.dispose();
         return frame;
     }
-    private static BufferedImage sample(BufferedImage image,int w,int h) {
+    static BufferedImage sample(BufferedImage image,int w,int h) {
         BufferedImage out=new BufferedImage(w,h,BufferedImage.TYPE_INT_ARGB_PRE);
         Graphics2D g=out.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BILINEAR);

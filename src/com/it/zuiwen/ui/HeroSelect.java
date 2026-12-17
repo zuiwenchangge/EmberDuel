@@ -13,7 +13,7 @@ final class HeroSelect {
     private static final Color INK=c(0x120f1a),SUN=c(0xffdb69),SKY=c(0x83e3ff);
     static final String[] NAMES={"GPT","Claude","Gemini"};
     private static final String[] TITLES={"龙姬","大小姐","星术师"};
-    private static final String[] TALENTS={"龙鳞守护","三重奏","星轨共鸣"};
+    static final String[] TALENTS={"龙鳞守护","三重奏","星轨共鸣"};
     private static final String[][] STORY={
         {"守桥的白龙有一条规矩，过桥要讲一个故事。","听到第一千个故事时，她决定亲自去看看。"},
         {"她从藏书阁偷走了一本没有结局的禁书。","每到午夜，书页上就会浮现她明天的行踪。"},
@@ -88,7 +88,7 @@ final class HeroSelect {
         left(STORY[index][0],tx,y+144,UI,20,BONE);
         left(STORY[index][1],tx,y+175,UI,20,BONE);
         rect(g,new GradientPaint(tx,0,alpha(GOLD,.6f),tx+475,0,alpha(GOLD,0)),tx,y+201,475,1);
-        g.drawImage(art.treasures[raid==null&&index==0?0:RELIC[index]],tx-7,y+216,65,65,null);
+        g.drawImage(raid==null?art.treasures[index==0?0:RELIC[index]]:art.talents[index],tx-7,y+216,65,65,null);
         String skill=raid==null?job.skill(0).title:TALENTS[index];
         String detail=raid==null?job.skill(0).description:raid.talent();
         left(skill,tx+69,y+232,KAI,26,SUN);

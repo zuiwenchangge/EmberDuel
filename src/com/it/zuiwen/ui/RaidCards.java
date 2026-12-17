@@ -29,6 +29,16 @@ final class RaidCards {
         return id>=30?id-30:id < 2 || id==29 ? -1 : id >= 26 ? id-26 : (id-2)/8;
     }
 
+    enum Kind { ATTACK,SKILL,POWER,CURSE }
+    static Kind kind(int code){
+        return switch(code%100){
+            case 5,9,13,17,21,25 -> Kind.POWER;
+            case 1,6,8,11,23,26,28 -> Kind.SKILL;
+            case 29 -> Kind.CURSE;
+            default -> Kind.ATTACK;
+        };
+    }
+
     static int grade(int code) {
         int id = code%100;
         return id>=30?3:id < 2 || id==29 ? 0 : id >= 26 ? 1 : 1+(id-2)%4;

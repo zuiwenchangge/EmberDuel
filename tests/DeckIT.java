@@ -18,7 +18,7 @@ public class DeckIT {
         check(v.deckOpen);
         snap("deck-"+scene,width);
         int n=v.r.deck.size();
-        check(ui.buttons.size()==n+1);
+        check(ui.buttons.size()==n+2&&ui.buttons.containsKey(BACK));
         for(int i=0;i<n;i++){
             var area=ui.buttons.get(DECK_CARD+i);
             check(area.x>=0&&area.y>90&&area.getMaxX()<1440&&area.getMaxY()<740);
@@ -33,7 +33,7 @@ public class DeckIT {
         frame(width);clickButton(NEXT);check(v.deckIndex==0);
         ui.key(KeyEvent.VK_LEFT);check(v.deckIndex==n-1);
         ui.key(KeyEvent.VK_ESCAPE);check(v.deckOpen&&v.deckIndex==-1);
-        frame(width);clickButton(DECK);
+        frame(width);clickButton(BACK);
         check(!v.deckOpen&&v.mapOffset==offset&&v.page==page&&group.equals(v.group));
         check(Arrays.equals(before,RaidCodec.encode(v.r)));
     }

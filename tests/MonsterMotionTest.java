@@ -45,10 +45,16 @@ public final class MonsterMotionTest {
                 check(motion.visible()==f);
                 frame(960);
                 ui.advanceFrame(1);
+                if(pass==1&&i==1){
+                    check(motion.visible().hp==f.hp-3&&motion.visible()!=next);
+                    frame(960);
+                    ui.advanceFrame(Combo.GAP*5/4);
+                }
                 check(motion.visible()==next);
                 check(pass==0?next.enemyHp<f.enemyHp:next.hp<f.hp);
                 frame(960);
-                ui.advanceFrame(650);
+                int delay=motion.deal()==null?0:motion.deal().duration;
+                ui.advanceFrame(Math.max(650,(delay*5+3)/4));
                 check(ui.raid.motion==null);
                 f=next;
             }

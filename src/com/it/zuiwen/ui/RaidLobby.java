@@ -21,7 +21,10 @@ final class RaidLobby {
     }
 
     void draw(){
-        if(v.spoils())loot();
+        if(v.spoils()){
+            loot();
+            RelicIcon.raid(g,v,art,108,54);
+        }
         else if(v.step==Step.STARTER)starter();
         else outfit();
     }
@@ -128,9 +131,9 @@ final class RaidLobby {
     }
     private void loot(){
         var m=r.route;
-        SceneCache.draw(g,art.stages[r.map],0,0,1440,810);
+        Stage.backdrop(g,art,r.map,true);
         rect(g,alpha(DEEP,.37),0,0,1440,810);
-        p.sprite(art.bodies[new int[]{0,6,7}[r.job]],301,563,369,320);
+        art.attacks[r.job].idle(g,CombatMotion.HERO,Stage.RAID_FLOOR,Stage.HERO_SIZE);
         rect(g,grad(78,alpha(DEEP,.39),732,alpha(c(0x020612),.81)),0,78,1440,732);
         rect(g,alpha(DEEP,.96),0,0,1440,77);
         rect(g,alpha(SEA,.46),0,76,1440,1);
@@ -174,7 +177,7 @@ final class RaidLobby {
                 text(g,"›",921,top+36,NUM,29,SEA);
             }
             if(n==0&&m.remaining()==0){
-                p.sprite(art.chest,720,499,162,144);
+                p.sprite(art.collectibles[14],720,499,162,144);
                 text(g,"已领取全部战利品",720,535,UI,21,MINT);
             }
             int choice=0;
@@ -220,6 +223,7 @@ final class RaidLobby {
     private String hint(RaidAction a){
         var item=a.item();
         return switch(a.label().split(" ")[0]){
+            case "激活"->"占一格遗物槽，阵亡丢失";
             case "入组"->"战斗中抽取，阵亡丢失";
             case "穿戴"->r.active?a.detail():item.equipment()?"装备生效，可单独投保":"扩展背包，阵亡丢失";
             case "装包"->"占 "+item.size+" 格，阵亡丢失";
@@ -289,7 +293,7 @@ final class RaidLobby {
             String tip=r.carry==1000?"已达携带上限。":r.bank-r.carry-r.fee()<100?"可用余额不足 100 金。":"最多携带 1000 金。";
             String extra=r.city.bonusGold(r.map)>0?"  展品赠金 +"+r.city.bonusGold(r.map):"";
             left((r.wanderer?"金库余额不变":tip+"阵亡后携带的金币全部丢失。")+extra,86,632,585,17,DIM);
-            left("本局行装",764,155,238,29,SUN);
+            left("本局行装 · 遗物 "+r.plannedRelics()+"/2",764,155,258,25,SUN);
             p.button(VAULT,"收藏品",1113,155,145,false);
             p.button(LIBRARY,"牌库",1280,155,145,true);
             if(v.supplies.isEmpty())empty(1059);
@@ -330,7 +334,7 @@ final class RaidLobby {
     private int enabled(int index){return v.actions.get(index).run()==null?-1:FIRST+index;}
     private void empty(int x){
         glow(g,x,341,165,alpha(SEA,.13));
-        p.sprite(art.chest,x,432,200,175);
+        p.sprite(art.collectibles[14],x,432,200,175);
         boolean storage=v.step==Step.STORAGE;
         String heading=storage?"远征收藏品":r.wanderer?"流浪者轻装出发":"尚未携带物品";
         text(g,heading,x,476,KAI,30,SUN);
@@ -356,7 +360,7 @@ final class RaidLobby {
         for(int i=0;i<3;i++)tab(RaidFilter.ORDER+i,orders[i],518+i*98,128,91,f.order==i,SEA);
         String[] types=RaidFilter.ITEMS;
         left("类别",83,192,63,17,DIM);
-        for(int i=0;i<types.length;i++)tab(RaidFilter.TYPE+i,types[i],141+i*111,175,104,f.type==i,SEA);
+        for(int i=0;i<types.length;i++)tab(RaidFilter.TYPE+i,types[i],141+i*95,175,89,f.type==i,SEA);
         left("品质",83,235,63,17,DIM);
         int count=RaidFind.QUALITY.length+1;
         int w=666/count;
@@ -394,9 +398,21 @@ final class RaidLobby {
         }
     }
     private void detail(RaidItem item){
-        SalvagePaint.iconFor(g,art,r.job,item,936,189,82);
-        left(item.label()+(item.card()?"   ·   "+item.profession():""),1002,164,353,25,SUN);
-        left(item.value+" 金    ·    "+item.size+" 格"+(item.card()?"    ·    带入消耗 "+item.points()+" 点":""),1002,210,342,18,DIM);
+        var hue=RaidFind.COLOR[RaidFind.tier(item)];
+        if(r.active&&!item.inLibrary()){
+            glow(g,1125,270,205,alpha(hue,.21));
+            SalvagePaint.iconFor(g,art,r.job,item,1125,268,219);
+            text(g,RaidFind.name(item),1125,411,KAI,32,hue);
+            text(g,RaidFind.QUALITY[RaidFind.tier(item)]+"    ·    "+RaidFind.appraisal(item),1125,457,UI,18,BONE);
+            rule(g,1125,490,193);
+            RaidText.effect(g,item.effect(),1125,536,453,68,20,true);
+            text(g,"留在营地，本次远征阵亡也会保留",1125,610,UI,18,MINT);
+            return;
+        }
+        glow(g,960,185,84,alpha(hue,.19));
+        SalvagePaint.iconFor(g,art,r.job,item,960,185,108);
+        left(RaidFind.name(item)+(item.card()?"   ·   "+item.profession():""),1034,163,330,25,hue);
+        left(RaidFind.QUALITY[RaidFind.tier(item)]+"  ·  "+item.value+" 金  ·  "+item.size+" 格"+(item.card()?"  ·  "+item.points()+" 点":""),1034,207,322,18,DIM);
         RaidText.effect(g,item.card()?RaidCards.cost(item.code)+" 费    "+item.effect():item.effect(),897,266,456,50,19,false);
         rule(g,1125,303,228);
         if(r.active){

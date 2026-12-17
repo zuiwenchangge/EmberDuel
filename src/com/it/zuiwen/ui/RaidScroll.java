@@ -71,6 +71,7 @@ final class RaidScroll {
         legend(m);
         options(m);
         header(v.r);
+        RelicIcon.raid(g,v,art,97,32);
         g.dispose();g=null;
     }
 
@@ -183,8 +184,8 @@ final class RaidScroll {
     private void options(RaidRoute m){
         int f=m.floor+1;
         String area=m.abyss()?"深渊":f<=5?"外围":f<=10?"核心":"禁区";
-        text(g,Raid.MAPS[v.r.map],121,132,BRUSH,43,BONE);
-        text(g,area+"  ·  第 "+f+" 层",121,181,UI,21,GOLD);
+        text(g,Raid.MAPS[v.r.map],121,144,BRUSH,38,BONE);
+        text(g,area+"  ·  第 "+f+" 层",121,184,UI,21,GOLD);
         String exit=f<=5?"5 层免费撤离":f<=10?"10 层免费撤离":f<=15?"击败 15 层首领可撤离":"击败 20 层首领可撤离";
         text(g,exit,121,216,UI,17,JADE);
         rect(g,alpha(GOLD,.5),29,244,184,1);gem(g,121,244,5,GOLD);
@@ -229,13 +230,17 @@ final class RaidScroll {
         text(g,r.hp+" / "+r.maxHp,282,37,UI,21,r.hp*3<=r.maxHp?c(0xff8870):BONE);
         g.drawImage(art.wares[7],357,19,38,38,null);
         text(g,""+r.gold,439,37,NUM,22,GOLD);
-        text(g,"威胁 "+r.route.threat,557,37,UI,19,r.route.threat>=20?c(0xff8870):BONE);
+        text(g,r.route.danger(),557,52,UI,16,GOLD);
+        text(g,"威胁 "+r.route.threat,557,25,UI,19,r.route.threat>=20?c(0xff8870):BONE);
         v.paint.deckButton(676,38);
         text(g,"背包 "+r.used(r.bag)+"/"+r.bagSize+"   保险箱 "+r.used(r.safe)+"/"+r.safeSize,875,37,UI,18,JADE);
         button(BAG,"行囊 [I]",1070,38,130);
         button(GUIDE,"玩法 [H]",1215,38,134);
         button(ABANDON,"放弃",1357,38,105);
         fill(g,alpha(DARK,.89),cut(458,750,506,45,13));
-        text(g,"已保护 "+r.protectedValue()+" 金      ·      阵亡损失 "+r.risk()+" 金",711,772,UI,18,BONE);
+        button(RELICS,r.kit.chosen?"遗物 [K]  "+r.kit.worn.size()+"/6":"遗物三选一 [K]",330,772,198);
+        button(SKILLS,"探索牌 [P]",1075,772,180);
+        if(r.route.threat>=60)text(g,r.route.warning(),711,772,UI,16,c(0xffaf88));
+        else text(g,"已保护 "+r.protectedValue()+" 金      ·      阵亡损失 "+r.risk()+" 金",711,772,UI,18,BONE);
     }
 }

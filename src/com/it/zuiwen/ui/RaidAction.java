@@ -5,6 +5,7 @@ record RaidAction(String group,String label,String detail,Runnable run,boolean c
     // 选中的物品已有名称和品质，操作按钮只显示完整用途。
     String operation(){
         return switch(label.split(" ",2)[0]){
+            case "激活"->"激活遗物";
             case "入组"->"加入牌组";
             case "穿戴"->"穿戴装备";
             case "装包"->"放入背包";

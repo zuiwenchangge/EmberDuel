@@ -14,6 +14,13 @@ final class Raid implements Serializable {
         "每回合打出第3张牌后，抽1张牌","每回合首次打出至少2费的本职牌时，抽1张牌"};
     private static final String[] BOSSES={"钟王蓄力时，提前准备防御","霜镜期间持续伤害依然有效","聚能时打出两张直伤牌削弱吐息"};
     City city=new City();
+    RaidKit kit=new RaidKit();
+    long plannedRelics(){return vault.stream().filter(i->i.relic()&&!i.slot.isEmpty()).count();}
+    boolean suffer(int amount){
+        hp=Math.max(0,hp-amount);
+        if(hp>0||kit.revive(this))return true;
+        finish(false);return false;
+    }
     int startingHealth(){return HEALTH[job]+city.bonusHp(map);}
     int forge(String kind){var item=worn(kind);return item==null?0:item.forge;}
     String talent(){return TALENTS[job];}
@@ -98,6 +105,7 @@ final class Raid implements Serializable {
     private int value(boolean protectedOnly) {
         int amount=protectedOnly ? 0 : active ? gold : carry;
         if(active) {
+            if(!protectedOnly)for(var i:kit.worn)if(i.physical)amount+=i.value;
             for(RaidItem i:safe) if(protectedOnly) amount+=i.value;
             for(RaidItem i:deck) if(!protectedOnly && i.physical) amount+=i.value;
             for(RaidItem i:bag) if(i.insured==protectedOnly) amount+=i.value;
@@ -122,6 +130,7 @@ final class Raid implements Serializable {
         if(starter!=2+8*job && starter!=6+8*job && starter!=26+job) return "请选择本职初始牌";
         if(carry<0 || carry>1000 || (wanderer && carry!=0)) return "带入金币超限";
         if(bank<carry+fee()) return "余额不足以支付保费和携带金币";
+        if(plannedRelics()>2)return "实体遗物最多带入两件，含背包与保险箱";
         if(points()>5 || plannedCards()>3) return "实体卡最多 3 张、合计 5 点";
         if(planned(BAG)>plannedBag() || planned(SAFE)>capacity()) return "背包或保险箱空间不足";
         if(!RaidGrid.canPack(vault.stream().filter(i->i.slot.equals(BAG)).toList(),plannedBag())
@@ -134,6 +143,10 @@ final class Raid implements Serializable {
             if(i.slot.isEmpty()) continue;
             if(wanderer || !i.physical) return "仅常规远征可携带仓库资产";
             switch(i.slot) {
+                case "遗物" -> {
+                    if(!i.relic()||slots.contains("遗物"+i.code))return "必须携带不同的激活遗物";
+                    slots.add("遗物"+i.code);
+                }
                 case DECK -> {
                     if(!i.card()) return "仅可装入卡牌";
                     String error=mixError(i.code,selected,i);
@@ -171,6 +184,7 @@ final class Raid implements Serializable {
             if(i.slot.isEmpty()) continue;
             if(i.insured)i.insuredCode=i.code;
             switch(i.slot) {
+                case "遗物" -> kit.equip(this,i);
                 case DECK -> deck.add(i);
                 case GEAR -> gear.add(i);
                 case SAFE -> safe.add(i);
@@ -181,7 +195,7 @@ final class Raid implements Serializable {
         }
         runId++;
         active=true;
-        note="第 5、10 层可免费撤离。箱内物品受保护，取出后才能使用。";
+        note="按 K 选择开局遗物，按 P 使用探索牌。箱内物品受保护。";
         route=new RaidRoute(this);
     }
 
@@ -198,7 +212,7 @@ final class Raid implements Serializable {
             bank+=gold;
             escapes++;
         }
-        for(var list:java.util.List.of(deck,bag,safe,gear)) {
+        for(var list:java.util.List.of(deck,bag,safe,gear,kit.worn)) {
             for(RaidItem i:list) {
                 if(i.physical && (success || list==safe || i.insured)) {
                     if(i.insured&&!success)i.code=i.insuredCode;
@@ -213,6 +227,7 @@ final class Raid implements Serializable {
         note=(success ? "撤离成功 · 带回 "+gold+" 金" : "远征失败 · 损失 "+lost+" 金价值")
              +" · 归仓 "+(vault.size()-before)+" 件 · 保险箱 "+safeSize+" 格";
         bagSize=wanderer ? 12 : 6;
+        kit=new RaidKit();
         active=false;
         gold=0;
         route=null;
@@ -316,10 +331,18 @@ final class Raid implements Serializable {
             } else if(i.card() && (count>=3 || pts+i.points()>5)) {
                 out.add(new RaidAction("仓库",i.label(),"带入上限 3 张、5 点 · 此牌 "+i.points()+" 点",null));
             } else {
+                if(i.relic()){
+                    String full=plannedRelics()>=2?"已选满 2 件遗物":null;
+                    boolean same=vault.stream().anyMatch(x->x.slot.equals("遗物")&&x.code==i.code);
+                    stage(out,i,"遗物",full!=null?full:same?"已激活同名遗物":null);
+                    stage(out,i,BAG,full!=null?full:i.size>bagSpace?"背包空间不足":null);
+                    stage(out,i,SAFE,full!=null?full:i.size>safeSpace?"保险箱空间不足":null);
+                }else{
                 if(i.card()) stage(out,i,DECK,mixError(i.code,selected,null));
                 if(i.wearable()) stage(out,i,GEAR,wearing.contains(i.kind)?"先撤回同部位装备":null);
                 stage(out,i,BAG,i.size>bagSpace?"背包空间不足":null);
                 if(i.protectable()) stage(out,i,SAFE,i.size>safeSpace?"保险箱空间不足":null);
+                }
             }
             out.add(new RaidAction("出售","出售 "+i.label(),"回收 "+i.value+" 金 · "+i.effect(),
                 ()->{if(vault.remove(i)) bank+=i.value;},true));
@@ -331,13 +354,14 @@ final class Raid implements Serializable {
 
     private void stage(ArrayList<RaidAction> out,RaidItem i,String slot,String error) {
         String prefix=switch(slot) {
+            case "遗物" -> "激活 ";
             case DECK -> "入组 ";
             case GEAR -> "穿戴 ";
             case SAFE -> "入箱 ";
             default -> "装包 ";
         };
         String detail=error==null ? (i.card()?i.points()+"点 · ":"")+i.info() : error;
-        out.add(new RaidAction("仓库",prefix+i.label(),detail,error==null ? ()->{
+        out.add(new RaidAction("仓库",prefix+(i.relic()?i.name:i.label()),detail,error==null ? ()->{
             i.slot=slot;
             note="已选 "+i.name+" → "+slot+"。可在本局行装中查看或撤回。";
         } : null));
@@ -345,6 +369,7 @@ final class Raid implements Serializable {
 
     private void inventory(ArrayList<RaidAction> out) {
         out.add(new RaidAction("整理","自动整理","将大件优先放入连续空位",()->RaidGrid.arrange(this,true)));
+        kit.actions(this,out);
         for(RaidItem i:deck) {
             if(i.physical) itemActions(out,DECK,deck,i);
             else {
@@ -445,12 +470,16 @@ final class Raid implements Serializable {
     }
 
     private void itemActions(ArrayList<RaidAction> out,String group,ArrayList<RaidItem> from,RaidItem i) {
+        if(i.relic()&&from!=safe){
+            kit.activate(this,out,group,from,i);
+            if(!i.physical)return;
+        }
         if(i.card() && from!=deck) {
             String error=deck.size()>=20 ? "牌组已满，先移出实体牌" : mixError(i.code,deck,null);
             move(out,group,"入组 ",i,from,deck,error);
         }
         if(from!=bag) {
-            int cap=from==gear && i.kind.equals("pack") ? (wanderer?12:6) : bagSize;
+            int cap=from==gear && i.kind.equals("pack") ? kit.capacity(wanderer?12:6) : bagSize;
             move(out,group,from==gear?"卸下 ":"装包 ",i,from,bag,
                 used(bag)+i.size>cap ? "背包空间不足，需要 "+i.size+" 格，容量 "+cap :
                 RaidGrid.fits(bag,cap,i)?null:"无法容纳这件物品的形状");
@@ -460,7 +489,7 @@ final class Raid implements Serializable {
         }
         if(i.wearable() && from!=gear) {
             RaidItem old=worn(i.kind);
-            int cap=i.kind.equals("pack") ? i.code : bagSize;
+            int cap=i.kind.equals("pack") ? kit.capacity(i.code) : bagSize;
             int required=used(bag)-(from==bag ? i.size : 0)+(old==null ? 0 : old.size);
             String info=old==null ? i.info() : "换下 "+old.name+" 放入背包 · "+i.desc;
             out.add(new RaidAction(group,"穿戴 "+i.name,required>cap ? "换装后背包空间不足" : info,
@@ -473,7 +502,7 @@ final class Raid implements Serializable {
         }
         if((from==bag || from==safe || from==deck) && !i.insured)
             out.add(new RaidAction(group,"丢弃 "+i.label(),"永久丢失 · "+i.info(),
-                ()->from.remove(i),i.card() || i.kind.equals("treasure")));
+                ()->from.remove(i),i.card() || i.relic() || i.kind.equals("relicSeal") || i.kind.equals("treasure")));
     }
 
     private void move(ArrayList<RaidAction> out,String group,String verb,RaidItem i,
@@ -484,7 +513,7 @@ final class Raid implements Serializable {
                 if(!from.remove(i)) return;
                 i.cell=0;
                 to.add(i);
-                if(from==gear && i.kind.equals("pack")) bagSize=wanderer ? 12 : 6;
+                if(from==gear && i.kind.equals("pack")) bagSize=kit.capacity(wanderer?12:6);
             }));
     }
 

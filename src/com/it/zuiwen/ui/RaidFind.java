@@ -22,6 +22,8 @@ final class RaidFind {
         return t;
     }
     static int tier(RaidItem i){
+        if(i.relic())return RaidKit.TIER[i.code];
+        if(i.kind.equals("relicSeal"))return 3;
         if(i.kind.equals("treasure"))for(int t=6;t>=0;t--)if(i.name.startsWith(MARK[t]))return t;
         if(i.card())return i.foil?6:RaidCards.grade(i.code);
         return i.value>=1200?3:i.value>=400?2:i.value>=100?1:0;
@@ -30,6 +32,7 @@ final class RaidFind {
         return i.kind.equals("treasure")&&i.name.contains(" · ")?i.name.substring(i.name.indexOf(" · ")+3):i.label();
     }
     static String appraisal(RaidItem i){
+        if(i.relic()&&!i.physical)return tier(i)>=3?"临时遗物 · 可封印带出":"临时遗物 · 仅本局生效";
         return i.value+" 金    ·    "+i.size+" 格    ·    "+i.value/i.size+" 金 / 格";
     }
     static Sound.Cue cue(int tier){

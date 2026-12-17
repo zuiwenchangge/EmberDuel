@@ -43,19 +43,7 @@ final class SalvagePaint {
     }
     static void iconFor(Graphics2D g,Art art,int job,RaidItem item,int x,int y,int d){
         Color color=COLOR[tier(item)];
-        if(item.kind.equals("treasure")){
-            RelicIcon.draw(g,item,x,y,d,color);return;
-        }
-        BufferedImage img=switch(item.kind){
-            case "card" -> art.smallCard(item.code,job);
-            case "potion" ->art.wares[6];
-            case "sword" ->art.treasures[0];
-            case "armor" ->art.treasures[2];
-            case "charm" ->art.treasures[4];
-            case "key" ->art.treasures[6];
-            case "pack" ->art.chest;
-            default -> art.seal;
-        };
+        BufferedImage img=item.card()?art.smallCard(item.code,job):art.loot(item);
         if(item.card()){
             Shape clip=g.getClip();
             int w=d*4/5;
@@ -161,7 +149,7 @@ final class SalvagePaint {
         glow(g,244,352,177,alpha(GOLD,.24));
         g.drawImage(art.chest,117,235,255,255,null);
         text(g,"免费搜索   "+m.freeSearches()+" / 3"+(m.bonusSearch()?"  + 1":""),244,514,KAI,27,TEAL);
-        words("满 20 威胁后将出现追猎战",244,560,353,19,DIM);
+        words(m.warning(),244,560,353,19,DIM);
         int n=v.actions.size()-1;
         button(FIRST+n,"离开房间",244,627,252,GOLD);
         for(int i=0;i<n;i++){
@@ -185,22 +173,22 @@ final class SalvagePaint {
         panel(46,112,722,580,GOLD,.055);
         text(g,m.container==null?"战利品":m.container,407,169,BRUSH,44,GOLD);
         words(s.scanning()?"正在搜索  "+s.shown+" / "+n:"剩余 "+n+" 件    ·    合计 "+total+" 金",407,221,611,21,BONE);
-        int w=162;
+        int w=Math.min(162,670/Math.max(1,n));
         for(int i=0;i<n;i++){
-            int x=407-n*w/2+i*w+5;
+            int x=407-n*w/2+i*w+5,cx=x+(w-10)/2;
             if(i<s.shown){
                 RaidItem item=m.find(i);
                 Color rim=COLOR[tier(item)];
-                boolean hot=!s.scanning()&&hit(PICK+i,x,274,152,205);
-                panel(x,274,152,205,rim,s.pick==i||hot?.28:.1);
-                iconFor(item,x+76,341,92);
-                words(name(item),x+76,412,139,19,rim);
-                words(item.value+" 金",x+76,448,140,19,BONE);
-                if(i==s.pick)gem(g,x+76,274,8,GOLD);
+                boolean hot=!s.scanning()&&hit(PICK+i,x,274,w-10,205);
+                panel(x,274,w-10,205,rim,s.pick==i||hot?.28:.1);
+                iconFor(item,cx,341,92);
+                words(name(item),cx,412,w-16,19,rim);
+                words(item.value+" 金",cx,448,w-16,19,BONE);
+                if(i==s.pick)gem(g,cx,274,8,GOLD);
             }else{
-                panel(x,274,152,205,DIM,.04);
-                text(g,"?",x+76,378,NUM,54,DIM);
-                if(i==s.shown)rect(g,GOLD,x+5,289+(int)((ui.clock-s.start)%460)*175/460,142,2);
+                panel(x,274,w-10,205,DIM,.04);
+                text(g,"?",cx,378,NUM,54,DIM);
+                if(i==s.shown)rect(g,GOLD,x+5,289+(int)((ui.clock-s.start)%460)*175/460,w-20,2);
             }
         }
         double progress=s.scanning()?clamp((double)(ui.clock-s.start)/s.length(n)):1;

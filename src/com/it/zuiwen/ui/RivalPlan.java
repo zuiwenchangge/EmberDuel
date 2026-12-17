@@ -44,20 +44,19 @@ final class RivalPlan {
         };
         return n;
     }
-    static String intent(int[] plan){
+    static String intent(int[] plan,int hits){
         if(plan.length==0)return "准备撤离";
-        int hits=0;
-        boolean guard=false;
+        boolean guard=false,poison=false,heal=false;
         for(int c:plan){
             if(c<0)return "休整";
             switch(c%100){
-                case 10,11,12,31 -> {return "施加剧毒";}
-                case 26,27 -> {return "恢复生命";}
+                case 10,11,12,31 -> poison=true;
+                case 26,27 -> heal=true;
                 case 1,6,8,9,23 -> guard=true;
-                case 5,13,17,21,25,28 -> {}
-                default -> hits++;
             }
         }
-        return hits>=2?"发动连击":guard?"准备防御":hits==1?"准备进攻":"积蓄力量";
+        String action=poison?"施加剧毒":heal?"恢复生命":hits>=2?"发动连击":
+                guard?"准备防御":hits==1?"准备进攻":"积蓄力量";
+        return hits>=2?action+" ×"+hits:action;
     }
 }

@@ -23,8 +23,13 @@ final class RaidCardFace {
         Color metal=seal?GOLD:METAL[grade],cloth=seal?c(0x322644):CLOTH[grade];
         var frame=new RoundRectangle2D.Double(3,4,194,272,22,22);
         if(lit){
-            line(g,alpha(c(0x4affdf),.23),18,frame);
-            line(g,c(0x7dffdf),10,frame);
+            Color aura=switch(RaidCards.kind(code)){
+                case ATTACK -> c(0xffb080);
+                case POWER -> c(0xd4a1ff);
+                default -> c(0x7dffdf);
+            };
+            line(g,alpha(aura,.26),18,frame);
+            line(g,aura,10,frame);
         }else line(g,alpha(Color.BLACK,.48),9,frame);
         fill(g,grad(0,metal,268,cloth),frame);
         line(g,EDGE,3,frame);
@@ -84,6 +89,12 @@ final class RaidCardFace {
         gem(g,18,1,4,GOLD);gem(g,18,43,4,GOLD);
         g.setTransform(transform);
         int job=RaidCards.job(code);
+        if(!tight){
+            String symbol=switch(RaidCards.kind(code)){
+                case ATTACK -> "sword";case POWER -> "star";case SKILL -> "guard";case CURSE -> "mark";
+            };
+            BattleGlyph.draw(g,symbol,25,131,.55);
+        }
         if(tight){
             g.translate(visibleWidth/2,145);
             g.scale(.68,.88);

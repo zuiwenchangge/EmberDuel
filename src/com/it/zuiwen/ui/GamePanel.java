@@ -71,6 +71,11 @@ public final class GamePanel extends JPanel {
     private long lastPick=-100;
     final LinkedHashMap<Integer,Rectangle> buttons=new LinkedHashMap<>();
     int focus=-1,card,result,step;
+    int shadowHit,secondHit;
+    boolean doubleReply;
+    int replyStart(){return 770+(shadowHit>0?Combo.GAP:0);}
+    int replyImpact(){return replyStart()+265;}
+    int pointerX=-1,pointerY=-1;
     boolean intro, acting, reduced;
     long elapsed, clock, pageAge=1000;
     boolean animatePages;
@@ -167,19 +172,32 @@ public final class GamePanel extends JPanel {
                 if(screen!=Screen.RAID||scale()<=0)return false;
                 return raid.salvage.pointer(e.getID(),(int)((e.getX()-left())/scale()),(int)((e.getY()-top())/scale()));
             }
-            public void mouseDragged(MouseEvent e){gridMouse(e);}
-            public void mouseReleased(MouseEvent e){if(SwingUtilities.isLeftMouseButton(e))gridMouse(e);}
+            private boolean battleDrag(MouseEvent e){
+                if(screen!=Screen.RAID||raid.held<0||scale()<=0)return false;
+                raid.drag((int)((e.getX()-left())/scale()),(int)((e.getY()-top())/scale()));
+                return true;
+            }
+            public void mouseDragged(MouseEvent e){if(!battleDrag(e))gridMouse(e);}
+            public void mouseReleased(MouseEvent e){
+                if(!SwingUtilities.isLeftMouseButton(e))return;
+                if(battleDrag(e))raid.release();else gridMouse(e);
+            }
             public void mouseMoved(MouseEvent e) {point(e);}
-            public void mouseExited(MouseEvent e) {focus=-1;towerView.clearPreview();repaint();}
+            public void mouseExited(MouseEvent e) {pointerX=pointerY=focus=-1;towerView.clearPreview();repaint();}
             public void mousePressed(MouseEvent e) {
                 if(!SwingUtilities.isLeftMouseButton(e))return;
                 if(gridMouse(e))return;
                 if(chronicle.playing()){chronicle.skip();return;}
                 if(intro) {intro=false;repaint();return;}
-                point(e); if(focus!=-1)activate(focus);
+                point(e);
+                if(screen==Screen.RAID&&raid.grab())return;
+                if(focus!=-1)activate(focus);
             }
         };
         addMouseListener(mouse);addMouseMotionListener(mouse);
+        addFocusListener(new FocusAdapter(){
+            public void focusLost(FocusEvent e){if(raid.held>=0)raid.cancelGrab();}
+        });
         Action displayAction=new AbstractAction(){
             public void actionPerformed(ActionEvent e){toggleWindow();}
         };
@@ -238,7 +256,7 @@ public final class GamePanel extends JPanel {
 
     int frameDelay(boolean active){
         // 已打出的牌需要完成结算和自动保存，即使刚好切到后台或关闭游戏。
-        if(combatPlaying())return active?16:20;
+        if(combatPlaying()||screen==Screen.RAID&&(raid.opening!=null||raid.aiming&&!reduced))return active?16:20;
         if(!active||reduced&&!busy&&!intro)return SLEEP;
         if(screen==Screen.PLAY)return 16;
         if(intro||chronicle.playing()||pageAge<300)return 20;
@@ -284,17 +302,39 @@ public final class GamePanel extends JPanel {
         if(acting) {
             if(!reduced && card<2 && previous<137 && elapsed>=137)sound.play(AIR);
             if(elapsed>=265 && step==0) {
-                result=card==3?d.useFood(food):d.play(card);step++;
+                shadowHit=reduced?0:d.shadowFollow(card);
+                result=card==3?d.useFood(food):d.play(card,shadowHit);step++;
                 sound.play(switch(card){case 0 -> CUT;case 1 -> CRUSH;case 2 -> HEAL;default -> FOOD;});
             }
-            if(!reduced && previous<910 && elapsed>=910 && d.enemy.isAlive() && d.threat()>0)sound.play(AIR);
-            if(elapsed>=1035 && step==1 && d.enemy.isAlive()) {
-                arena.beforeCounter();result=d.counter();step++;
+            int chase=265+Combo.GAP;
+            if(shadowHit>0){
+                if(previous<chase-100&&elapsed>=chase-100)sound.play(AIR);
+                if(previous<chase&&elapsed>=chase){
+                    arena.beforeHit(chase);
+                    d.followShadow(card,shadowHit);result=shadowHit;sound.play(CUT);
+                }
+            }
+            int at=replyImpact();
+            if(!reduced&&previous<at-125&&elapsed>=at-125&&d.enemy.isAlive()&&d.threat()>0)sound.play(AIR);
+            if(elapsed>=at&&step==1&&d.enemy.isAlive()){
+                doubleReply=!reduced&&d.doubleStrike()&&d.firstStrike()<d.hero.HP;
+                if(doubleReply)secondHit=d.threat()-d.firstStrike();
+                arena.beforeHit(at);result=d.counter(secondHit);step++;
                 if(!reduced)sound.play(result==0?GUARD:!d.special?HURT:switch(d.foe){
-                    case 0,7,8 -> CRUSH;case 1 -> DOUBLE;case 3,9,Duel.BOSS,Duel.DRAGON -> FIRE;case Duel.QUEEN -> GUARD;default -> HURT;
+                    case 0,7,8 -> CRUSH;case 3,9,Duel.BOSS,Duel.DRAGON -> FIRE;case Duel.QUEEN -> GUARD;default -> HURT;
                 });
             }
-            int end=!d.enemy.isAlive()?265+CombatMotion.DEFEAT:!d.hero.isAlive()?1035+CombatMotion.DEFEAT:1510;
+            int last=at+(doubleReply?Combo.GAP:0);
+            if(doubleReply){
+                if(previous<last-100&&elapsed>=last-100)sound.play(AIR);
+                if(previous<last&&elapsed>=last){
+                    arena.beforeHit(last);
+                    result=Math.min(secondHit,d.hero.HP);d.hero.takeDamage(secondHit);
+                    d.log.add("敌方追击  ·  失去 "+result+" 生命");
+                    sound.play(result==0?GUARD:d.foe==7?CRUSH:HURT);
+                }
+            }
+            int end=!d.enemy.isAlive()?at-770+CombatMotion.DEFEAT:last+(!d.hero.isAlive()?CombatMotion.DEFEAT:475);
             if(elapsed>=end) {
                 acting=false;
                 d.advance();
@@ -311,6 +351,7 @@ public final class GamePanel extends JPanel {
     private double top() {return (getHeight()-810*scale())/2;}
     private void point(MouseEvent e) {
         int x=(int)((e.getX()-left())/scale()),y=(int)((e.getY()-top())/scale());
+        pointerX=x;pointerY=y;
         int old=focus;
         focus=-1;
         for(var b:buttons.entrySet()) if(b.getValue().contains(x,y))focus=b.getKey();
@@ -891,6 +932,7 @@ public final class GamePanel extends JPanel {
     private void perform(int action) {
         arena.prepareAction();
         if(!reduced)sound.play(PLAY);
+        shadowHit=secondHit=0;doubleReply=false;
         card=action;focus=-1;elapsed=0;step=0;acting=true;
         if(reduced)tick(1035+CombatMotion.DEFEAT);
         repaint();

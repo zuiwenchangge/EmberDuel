@@ -34,7 +34,7 @@ final class Rival implements Serializable {
         return new RaidFight(job,hp,0,1,deck,rng.nextLong(),pack.contains(gear)&&job!=0,pack.contains(gear)&&job==0,maxHp);
     }
     RaidItem offer(){
-        for(int i=pack.size()-1;i>=0;i--)if(pack.get(i)!=gear)return pack.get(i);
+        for(int i=pack.size()-1;i>=0;i--)if(pack.get(i)!=gear&&pack.get(i).physical)return pack.get(i);
         return null;
     }
 }

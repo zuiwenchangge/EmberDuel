@@ -21,9 +21,9 @@ final class Arena {
         priorMP=ui.d.hero.mp;
         changedAt=265;
     }
-    void beforeCounter() {
+    void beforeHit(int at) {
         prepareAction();
-        changedAt=1035;
+        changedAt=at;
     }
     private double trail(int previous,int current) {
         if(!ui.acting || ui.reduced)return current;
@@ -35,10 +35,14 @@ final class Arena {
         double time=ui.reduced?0:ui.clock;
         double intro=ui.intro ? clamp(ui.elapsed/1050.) : 1;
         double turn=ui.acting?ui.elapsed:-1000;
-        boolean swing=turn<770||!d.enemy.isAlive();
-        double t=swing ? turn : turn-770;
+        boolean swing=turn<ui.replyStart()||!d.enemy.isAlive();
+        double local=swing?turn:turn-ui.replyStart();
+        boolean combo=ui.acting&&(swing?ui.shadowHit>0:ui.doubleReply);
+        var chain=new Combo(local,265,combo?Combo.GAP:0);
+        double t=265+chain.hitTime();
+        boolean follow=chain.reverse();
         boolean heal=swing && ui.card>=2;
-        boolean block=!swing && d.threat()==0;
+        boolean block=!swing&&d.threat()==0&&!d.doubleStrike();
         var style=d.kit.style();
         boolean awake=style!=Loadout.Style.BASE;
         Color element=StyleView.tint(style);
@@ -48,11 +52,11 @@ final class Arena {
         boolean magic=swing&&strike&&d.kit.job==Loadout.Job.MAGE;
         boolean fireball=magic||!swing&&strike&&(d.foe==3||d.foe==9||d.boss());
         boolean heavy=swing?ui.card==1:d.boss()?d.heavy():d.special&&(d.foe==0||d.foe==8||d.foe==7);
-        boolean combo=!swing&&d.special&&d.foe==1;
         int dir=swing?1:-1;
         int target=swing&&!heal||block&&(frozen||d.guarding()||d.boss()) ? RIGHT:LEFT;
         double pulse=strike?Math.pow(1-clamp((t-265)/262),2)*clamp((t-257)/16):0;
-        double push=ui.acting&&!ui.reduced?clamp((t-98)/164)*(1-clamp((t-365)/301)):0;
+        double push=ui.acting&&!ui.reduced?clamp((local-98)/164)*(1-clamp((local-chain.extra()-365)/301)):0;
+        if(chain.linking())push*=1-.22*Math.pow(Math.sin(Math.PI*chain.hitTime()/Combo.GAP),2);
         Graphics2D world=(Graphics2D)g.create();
         double zoom=1+push*(strike?(heavy?.115:.071):.032)+.065*(1-intro);
         double cx=target-dir*(strike?215:0);
@@ -61,7 +65,7 @@ final class Arena {
         world.translate(shake*Math.cos(t*.106),shake*.65*Math.sin(t*.084));
         var region=ui.tower==null?Chapter.BELL:ui.tower.region();
         Color aura=Chronicle.tint(region);
-        Stage.draw(world,art,region,time,0,push*(heavy?.37:.2));
+        Stage.draw(world,art,region,time,push*(heavy?.37:.2));
         if(d.boss()){
             if(region==Chapter.BELL)rect(world,grad(0,alpha(c(0x430416),.61),445,alpha(c(0x7b1a03),.14)),0,0,1440,445);
             glow(world,RIGHT,301,230,alpha(region==Chapter.BELL?c(0xff4516):aura,(d.enraged()?.57:.28)+.09*Math.sin(time/190)));
@@ -70,27 +74,28 @@ final class Arena {
         int hero=LEFT-enter,foe=RIGHT+enter;
         int job=switch(d.kit.job){case WARRIOR->0;case ROGUE->1;case MAGE->2;};
         var action=art.attacks[job];
-        int base=461+(job==2?-24+(int)Math.round(5*Math.sin(time/520)):0);
-        int heroSize=job==0?336:job==1?322:300;
-        double attackAge=t*CombatMotion.IMPACT/265.;
+        int base=Stage.CLASSIC_FLOOR;
+        int heroSize=job==0?303:job==1?294:278;
+        double attackAge=chain.age();
         if(ui.acting&&!ui.reduced&&(!d.hero.isAlive()||!swing&&strike&&t>=265)){
-            action.react(world,hero,base,heroSize,t-265,heavy,d.hero.HP==priorHP,!d.hero.isAlive());
-        }else if(swing&&ui.acting&&!ui.reduced&&attackAge<620){
+            action.react(world,hero,base,heroSize,chain,heavy,d.hero.HP==priorHP,!d.hero.isAlive());
+        }else if(swing&&ui.acting&&!ui.reduced&&(chain.linking()||attackAge<620)){
             if(strike){
-                action.draw(world,hero,base,heroSize,attackAge);
+                action.attack(world,hero,base,heroSize,chain);
                 Color tint=awake?element:magic?c(0x9876ff):job==1?c(0xffab51):TINT[ui.card];
-                action.release(world,hero,base,heroSize,RIGHT,attackAge,tint);
+                action.release(world,hero,base,heroSize,RIGHT,chain,tint);
             }else action.prepare(world,hero,base,heroSize,attackAge);
-        }else action.idle(world,hero,base,heroSize);
+        }else action.idle(world,hero,base,heroSize,time);
         var monster=art.monsters[d.foe];
         boolean counter=!swing&&strike&&!ui.reduced;
         boolean hitEnemy=swing&&t>=265&&(strike||d.lastTick>0);
         int size=switch(d.foe){
-            case 1->257;case 7->270;case Duel.BOSS->335;
-            case Duel.QUEEN,Duel.DRAGON->342;default->306;
+            case 1->239;case 7->250;case Duel.BOSS->314;
+            case Duel.QUEEN,Duel.DRAGON->318;default->282;
         };
-        monster.draw(world,foe,461,size,t-265,counter,hitEnemy,!d.enemy.isAlive(),heavy);
-        if(counter)monster.effect(world,foe,461,size,LEFT,t-265,heavy);
+        if(counter)monster.attack(world,foe,base,size,LEFT,chain,heavy);
+        else if(hitEnemy||!d.enemy.isAlive())monster.react(world,foe,base,size,chain,heavy,false,!d.enemy.isAlive());
+        else monster.draw(world,foe,base,size,t-265,false,false,false,heavy);
         if(awake&&d.enemy.isAlive()){
             if(d.effects.rounds()>0)trace(world,foe,style,time,element);
             if(frozen){
@@ -125,21 +130,23 @@ final class Arena {
                 if(swing&&awake)tint=element;
                 if(!swing&&d.boss())tint=aura;
                 if(strike) {
-                    burst(world,target,hit,tint,swing,heavy,fireball);
-                    if(combo&&t>370)burst(world,target+23,clamp((t-370)/355),GOLD,true,false,false);
+                    burst(world,target,hit,tint,swing!=follow,heavy,fireball);
+                    if(!swing&&combo&&ui.result==0)damageText(world,"格挡",target,205,KAI,35,TINT[0],1-hit);
                 }
-                String number=heal?"+"+ui.result:block?d.zeroAction():"−"+ui.result;
-                double pop=1+.30*Math.sin(Math.PI*clamp(hit*3.6));
-                int y=205-(int)(Math.sqrt(hit)*107);
-                Color col=heal?TINT[2]:block?TINT[0]:heavy?c(0xffcc72):BONE;
-                // 数字从玩家肩侧升起，避开头像与发饰。
-                int numberX=target==LEFT?LEFT+132:target;
-                damageText(world,number,numberX,y,block?KAI:NUM,(int)((heavy?66:53)*pop),col,clamp((1-hit)*3));
+                if(block){
+                    damageText(world,d.zeroAction(),target,200-(int)(hit*69),KAI,41,TINT[0],clamp((1-hit)*3));
+                }else if(swing){
+                    if(heal)BattleNumber.pop(g,-ui.result,LEFT+175,289,hit);
+                    else BattleNumber.pop(g,Math.min(priorEnemyHP,ui.result),RIGHT-175,289,hit);
+                    if(!follow&&(ui.card==1||ui.card==2))BattleNumber.pop(g,10,LEFT+175,heal?380:289,hit);
+                }else{
+                    BattleNumber.pop(g,priorHP-d.hero.HP,LEFT+175,289,hit);
+                    BattleNumber.pop(g,priorEnemyHP-d.enemy.HP,RIGHT-175,289,hit);
+                }
                 if(swing&&d.lastTick>0){
                     String dot=(style==Loadout.Style.TOXIN?"毒":"火")+" −"+d.lastTick;
                     damageText(world,dot,RIGHT-100,330-(int)(hit*73),KAI,33,element,clamp((1-hit)*3));
                 }
-                if(heal && ui.card==2)damageText(world,"−10",target-92,265-(int)(hit*95),NUM,35,TINT[1],clamp((1-hit)*2));
             }
         }
         world.dispose();
@@ -168,6 +175,7 @@ final class Arena {
         for(int i=0;i<3;i++)if(top!=i)card(controls,d,i);
         if(top>=0&&top<3)card(controls,d,top);
         controls.dispose();
+        RelicIcon.classic(g,ui,art);
         if(ui.intro) banner(g,intro,d);
     }
 
@@ -356,7 +364,7 @@ final class Arena {
         boolean guard=d.guarding()||d.boss()&&d.round%3==1;
         boolean frozen=d.effects.frozen()&&!d.boss();
         String value=frozen?"跳过":guard?d.guarding()?"减伤":"0":
-                d.special&&d.foe==1&&d.threat()%2==0?(d.threat()/2)+"×2":String.valueOf(d.threat());
+                d.doubleStrike()?Combo.pair(d.threat()):String.valueOf(d.threat());
         Color tint=guard||frozen?TINT[0]:TINT[1];
         Shape bar=cut(x-151,y-20,302,40,9);
         fill(g,alpha(tint,.09),bar);
@@ -366,6 +374,8 @@ final class Arena {
         text(g,frozen?"冻结":d.intent(),x+9,y,UI,19,BONE);
         text(g,value,x+111,y,guard||frozen?UI:NUM,guard||frozen?17:21,tint);
         String note=d.boss()?d.bossNote():d.elite()?"精英 · "+(d.revived?"复生已消耗":Duel.rule(d.foe)):"";
+        if(!frozen&&d.doubleStrike()&&d.threat()%2!=0)
+            note=d.firstStrike()+" + "+(d.threat()-d.firstStrike())+"  ·  预计受到 "+d.threat()+" 点伤害";
         if(d.enemy.defending)note+=(note.isEmpty()?"":"   /   ")+"当前减伤 50%";
         if(!note.isEmpty()){
             int size=g.getFontMetrics(font(UI,16)).stringWidth(note)>306?14:16;
@@ -407,7 +417,7 @@ final class Arena {
             g.drawString(entry,62,y+6);
         }
 
-        boolean responding=ui.acting && ui.elapsed>=770;
+        boolean responding=ui.acting&&ui.elapsed>=ui.replyStart()&&d.enemy.isAlive();
         String status=!d.hero.isAlive()?"战斗失败":!d.enemy.isAlive()?"战斗胜利":responding?"敌方回合":"你的回合";
         boolean aiming=ui.screen==GamePanel.Screen.PLAY && !ui.acting && ui.focus>=0 && ui.focus<3;
         String hint=responding&&d.effects.frozen()&&!d.boss()?"已冻结，跳过行动":aiming?(ui.focus==2?d.healingText():"预计伤害  "+d.damage(ui.focus)):

@@ -7,7 +7,7 @@ import java.util.List;
 final class RaidFilter {
     static final int TYPE=260,RANK=270,ORDER=280,RESET=284;
     static final String[] CARDS={"全部","战士","刺客","法师","通用","未鉴定"};
-    static final String[] ITEMS={"全部","宝物","装备","药水","卷轴","钥匙"};
+    static final String[] ITEMS={"全部","宝物","装备","药水","卷轴","钥匙","遗物"};
     static final String[] GRADES={"全部","D","C","B","A","S"};
     int type,rank,order,total;
 
@@ -32,6 +32,7 @@ final class RaidFilter {
         return switch(i.kind){
             case "mystery","key"->5;
             case "treasure"->1;
+            case "relic","relicSeal"->6;
             case "potion"->3;
             case "exit","seal"->4;
             default->2;
