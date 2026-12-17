@@ -7,6 +7,7 @@ public class User {
     private String id;
     private String username;
     private String password;
+    private String phone;
     private boolean status;
 
     public User() {
@@ -54,6 +55,17 @@ public class User {
 
     public String getPassword() {
         return password;
+    }
+
+    public String getPhone() { return phone; }
+
+    public void setPhone(String phone) {
+        if (!validPhone(phone)) throw new IllegalArgumentException("手机号应为 1 开头的 11 位数字");
+        this.phone = phone;
+    }
+
+    public static boolean validPhone(String phone) {
+        return phone != null && phone.matches("1[0-9]{10}");
     }
 
     public void setPassword(String password) {

@@ -1,0 +1,253 @@
+package com.it.zuiwen.ui;
+
+import java.awt.*;
+import java.awt.image.BufferedImage;
+import java.awt.geom.*;
+import static com.it.zuiwen.ui.Ink.*;
+import static com.it.zuiwen.ui.RaidView.*;
+
+/** 与经典界面共用 1440×810 坐标、字体、图集和按钮命中表。 */
+final class RaidPaint {
+    private static final Color INK=c(0x0a111e),JADE=c(0x89e5ce),RED=c(0xff9983),BLUE=c(0x98ceff),MUTED=c(0xc4c9cb);
+    private static final Color[] RANK={BONE,JADE,BLUE,c(0xe3adff),GOLD};
+    private final RaidView v;
+    private final GamePanel ui;
+    private final Art art;
+    private Graphics2D g;
+    private Raid r;
+
+    private final RaidScroll scroll;
+    RaidPaint(RaidView view,Art art){this.v=view;ui=v.ui;this.art=art;scroll=new RaidScroll(v,art);}
+    private void label(String s,int x,int y,int w,int size,Color color){
+        if(s==null||s.isEmpty())return;
+        while(size>15&&g.getFontMetrics(font(UI,size)).stringWidth(s)>w)size--;
+        var fm=g.getFontMetrics(font(UI,size));
+        if(fm.stringWidth(s)>w){
+            int i=s.length();
+            while(i>0&&fm.stringWidth(s.substring(0,i)+"…")>w)i--;
+            s=s.substring(0,i)+"…";
+        }
+        text(g,s,x,y,UI,size,color);
+    }
+    private void lines(String s,int x,int y,int w,int size,int max,Color color){
+        if(s==null)return;
+        var fm=g.getFontMetrics(font(UI,size));
+        for(int line=0;line<max&&!s.isEmpty();line++){
+            int n=1;
+            if(line<max-1)while(n<s.length()&&fm.stringWidth(s.substring(0,n+1))<=w)n++;
+            else n=s.length();
+            label(s.substring(0,n),x,y+line*(size+5),w,size,color);
+            s=s.substring(n);
+        }
+    }
+    private void box(int x,int y,int w,int h,Color rim,boolean hot){
+        var border=cut(x,y,w,h,10);
+        fill(g,grad(y,hot?c(0x473726):alpha(c(0x192533),.96),h,alpha(INK,.97)),border);
+        line(g,alpha(rim,hot?.99:.47),hot?2:1.2f,border);
+        if(hot)rect(g,rim,x+14,y,w-28,2);
+    }
+    boolean hit(int id,int x,int y,int w,int h){
+        if(id<0)return false;
+        ui.buttons.put(id,new Rectangle(x,y,w,h));return ui.focus==id;
+    }
+    void button(int id,String name,int x,int y,int w,boolean main){
+        boolean hot=hit(id,x-w/2,y-24,w,48);
+        if(id<0){
+            Shape b=cut(x-w/2,y-24,w,48,9);
+            fill(g,alpha(INK,.6),b);line(g,alpha(MUTED,.24),1,b);
+            label(name,x,y,w-12,20,alpha(MUTED,.61));return;
+        }
+        if(main){
+            fill(g,grad(y-23,hot?BONE:GOLD,46,c(0xb27d41)),cut(x-w/2,y-24,w,48,9));
+            line(g,GOLD,1,cut(x-w/2+4,y-20,w-8,40,7));
+            g.setFont(font(UI,20));g.setColor(INK);
+            var fm=g.getFontMetrics();
+            g.drawString(name,x-fm.stringWidth(name)/2,y+(fm.getAscent()-fm.getDescent())/2);
+        }else{
+            box(x-w/2,y-24,w,48,GOLD,hot);
+            label(name,x,y,w-12,20,hot?GOLD:BONE);
+        }
+    }
+    void cover(BufferedImage im,int x,int y,int w,int h){
+        Shape clip=g.getClip();g.clipRect(x,y,w,h);
+        double scale=Math.max((double)w/im.getWidth(),(double)h/im.getHeight());
+        int nw=(int)Math.ceil(im.getWidth()*scale),nh=(int)Math.ceil(im.getHeight()*scale);
+        g.drawImage(im,x+(w-nw)/2,y+(h-nh)/2,nw,nh,null);g.setClip(clip);
+    }
+    void sprite(BufferedImage im,int x,int base,int w,int h){
+        double ratio=Math.min((double)w/im.getWidth(),(double)h/im.getHeight());
+        int sw=(int)(im.getWidth()*ratio),sh=(int)(im.getHeight()*ratio);
+        g.drawImage(im,x-sw/2,base-sh,sw,sh,null);
+    }
+    void draw(Graphics2D canvas){
+        g=canvas;r=v.r;
+        if(v.deckOpen)RaidDeck.draw(g,v,art);
+        else if(v.selecting())HeroSelect.draw(g,ui,v);
+        else if(r!=null&&(v.homeVault||!r.active||v.spoils()))new RaidLobby(g,v,art).draw();
+        else drawScene();
+        if(v.guide)guide();
+        if(v.pending!=null)confirm();
+        if(!v.error.isEmpty()){
+            rect(g,INK,0,725,1440,85);
+            label(v.error,617,767,1110,21,RED);
+            button(RELOAD,"重新载入",1290,766,210,true);
+        }
+        if(ui.busy){
+            ui.buttons.clear();
+            label(r==null?"正在读取远征记录…":"保存中",r==null?720:97,r==null?407:767,360,20,GOLD);
+        }
+        g=null;r=null;
+    }
+    private void drawScene(){
+        boolean battle=v.battle();
+        SceneCache.draw(g,r==null?art.sky:battle?art.stages[r.map]:art.maps[r.map],0,0,1440,810);
+        rect(g,grad(0,alpha(INK,battle?.52:.84),810,alpha(INK,battle?.2:.68)),0,0,1440,810);
+        if(!ui.reduced)Skin.sparks(g,ui.clock,0,1430);
+        if(v.onMap())scroll.draw(g);
+        else if(battle)new RaidBattle(g,v,art).draw();
+        else{
+            rect(g,alpha(INK,.9),0,0,1440,77);
+            rect(g,alpha(GOLD,.48),0,76,1440,1);
+            button(BACK,v.inventory?"返回探索":"返回 [Esc]",102,38,156,false);
+            if(r!=null){
+                header();
+                if(v.salvage.room())v.salvage.drawSearch(g);
+                else{
+                    tabs();
+                    if(v.salvage.grid())v.salvage.drawGrid(g);
+                    else list();
+                }
+                footer();
+            }
+        }
+    }
+    void deckButton(int x,int y){
+        boolean hot=hit(DECK,x-60,y-22,120,44);
+        Color ink=hot?GOLD:c(0x92ebed);
+        var border=cut(x-60,y-22,120,44,9);
+        fill(g,hot?c(0x493725):alpha(INK,.48),border);
+        line(g,alpha(ink,hot?1:.52),1.3f,border);
+        icon(g,"book",x-36,y,.88,ink);
+        text(g,"牌组 "+r.deck.size(),x+15,y,UI,18,ink);
+    }
+    void header(){
+        String title=r.active?Raid.MAPS[r.map]+"  ·  "+(r.route.floor==0?"入口":r.route.floor+" 层"):"远征营地";
+        text(g,title,343,38,KAI,r.active?28:35,GOLD);
+        if(r.active){
+            int hp=v.battle()?r.route.fight.hp:r.hp;
+            icon(g,"heart",514,38,.92,GOLD);
+            label(hp+" / "+r.maxHp,587,38,109,21,hp*3<=r.maxHp?RED:BONE);
+            label("金币 "+r.gold+"     威胁 "+r.route.threat,758,38,218,20,BONE);
+            deckButton(944,38);
+            if(r.route.inventoryAllowed())button(BAG,v.inventory?"继续探索 [I]":"行囊 [I]",1090,38,146,false);
+        }else label("金库  "+r.bank+"      藏品  "+r.vault.size()+"      成功撤离  "+r.escapes+" 次",820,38,690,22,BONE);
+        button(GUIDE,"玩法 [H]",1234,38,121,false);
+        if(r.active)button(ABANDON,"放弃",1362,38,104,false);
+    }
+    private void tabs(){
+        if(r.active&&!v.inventory){
+            text(g,r.route.title,176,117,KAI,33,GOLD);
+            label(r.route.info,839,116,1080,22,BONE);
+            return;
+        }
+        int n=v.groups.size(),w=Math.min(174,1250/Math.max(1,n));
+        for(int i=0;i<n;i++){
+            String tab=v.groups.get(i);
+            button(GROUP+i,tab,720+(2*i-n+1)*w/2,115,w-12,v.group.equals(tab));
+        }
+    }
+    private void footer(){
+        rect(g,alpha(INK,.93),0,726,1440,84);
+        rect(g,alpha(GOLD,.38),0,726,1440,1);
+        label(v.salvage.hint(),720,749,1190,20,GOLD);
+        label(r.active?"背包 "+r.used(r.bag)+" / "+r.bagSize+"    保险箱 "+r.used(r.safe)+" / "+r.safeSize+
+                    "      已保护 "+r.protectedValue()+" 金     阵亡损失 "+r.risk()+" 金":r.summary(),720,782,1280,19,JADE);
+    }
+    private void list(){
+        boolean room=r.active&&!v.inventory;
+        int offset=room?435:42,span=room?966:1356;
+        if(room){
+            var m=r.route;
+            var pic=switch(m.title){
+                case "商店"->art.market;
+                case "营地","篝火","传送阵"->art.maps[r.map];
+                case "物资","锁门"->art.chest;
+                default->art.omens[r.map];
+            };
+            box(44,164,362,478,GOLD,false);
+            if(pic!=null){
+                if(m.found()!=null){
+                    var item=m.found();
+                    Color rim=item.foil?JADE:item.card()?RANK[RaidCards.grade(item.code)]:item.value>=4000?RED:GOLD;
+                    int raise=ui.reduced?0:Math.max(0,35-(int)((ui.clock-v.changed)/8));
+                    glow(g,225,311,179,alpha(rim,.44));
+                    if(item.card()){
+                        cover(cardArt(item.code),74,226+raise,302,153);
+                        line(g,rim,2,new Rectangle(74,226+raise,302,153));
+                    }else sprite(item.kind.equals("mystery")?art.seal:art.chest,225,403+raise,264,206);
+                    label(item.label(),225,195,320,21,rim);
+                }else if(pic==art.chest)sprite(pic,225,467,326,280);
+                else cover(pic,50,170,350,300);
+            }
+            rect(g,grad(356,alpha(INK,0),118,INK),50,356,350,118);
+            text(g,m.title,225,490,KAI,36,GOLD);
+            label("第 "+m.floor+" 层   ·   "+Raid.MAPS[r.map],225,541,332,20,BONE);
+            label("携带总值  "+(r.protectedValue()+r.risk())+" 金",225,587,325,20,JADE);
+        }
+        int n=Math.min(v.limit,v.actions.size()-v.page*v.limit);
+        int rows=v.limit/2,h=496/rows,w=span/2;
+        for(int i=0;i<n;i++){
+            int idx=v.page*v.limit+i;
+            var a=v.actions.get(idx);
+            boolean enabled=a.run()!=null;
+            int x=offset+i%2*w,y=158+i/2*h;
+            boolean hot=enabled&&hit(FIRST+idx,x,y,w-16,h-14);
+            Color accent=a.label().startsWith("丢弃")||a.label().startsWith("放弃")?RED:
+                    a.label().contains("撤离")||a.label().contains("保险箱")?JADE:GOLD;
+            box(x,y,w-16,h-14,enabled?accent:MUTED,hot);
+            if(enabled)gem(g,x+21,y+30,5,accent);
+            label(a.displayLabel(),x+w/2-8,y+31,w-72,24,enabled?accent:MUTED);
+            lines(a.detail(),x+w/2-8,y+(room?75:65),w-58,19,room?3:2,enabled?BONE:MUTED);
+        }
+        if(v.lastPage()>0){
+            button(v.page==0?-1:PREV,"上一页",517,683,155,false);
+            label((v.page+1)+"  /  "+(v.lastPage()+1),720,682,150,20,BONE);
+            button(v.page==v.lastPage()?-1:NEXT,"下一页",923,683,155,false);
+        }else if(room)label("可按 I 整理行囊，离开前请先拿取需要的战利品",720,685,1230,19,MUTED);
+    }
+    BufferedImage cardArt(int code){
+        return art.raidCard(code,v.r.job);
+    }
+    BufferedImage smallCard(int code){
+        return art.smallCard(code,v.r.job);
+    }
+    private void confirm(){
+        ui.buttons.clear();
+        rect(g,alpha(INK,.8),0,0,1440,810);
+        box(330,241,780,338,GOLD,false);
+        text(g,v.pending.displayLabel(),720,300,KAI,35,GOLD);
+        lines(v.pending.detail(),720,366,695,22,3,BONE);
+        button(NO,"取消 [Esc]",566,510,236,false);
+        button(YES,"确认 [Enter]",874,510,236,true);
+    }
+    private void guide(){
+        ui.buttons.clear();rect(g,alpha(INK,.9),0,0,1440,810);
+        box(165,61,1110,680,GOLD,false);
+        text(g,"远征手记",720,124,BRUSH,48,GOLD);
+        String[][] rows={
+            {"出发","确认角色后选 1 张初始牌，再选地图。没有收藏品和实体牌也能直接出发。"},
+            {"搜寻","每间房免费搜 3 次。空格跳过揭晓。威胁满 20 后，下一场普通战会变成追猎战。"},
+            {"战斗","每回合抽 5 张，恢复 3 能量。数字键出牌，空格结束。剩余护盾通常会清空。"},
+            {"搭配","同一副职最多 2 张牌，S 级限本职。战士破甲或叠盾，刺客叠毒或刻印，法师火冰。"},
+            {"行囊","按 I 打开行囊，拖拽物品，按 R 旋转。临时牌要封印才能带走，保险箱防止阵亡损失。"},
+            {"撤离","第 5、10 层可以带走战利品，第 15 层需击败首领。阵亡仅保留保险箱与投保装备。"},
+            {"牌库","常规出发可带 3 张实体牌，合计最多 5 点。D / C / B / A / S 分别占 1 / 1 / 2 / 3 / 5 点。"},
+            {"续玩","操作后自动保存。Esc 可安全离开，登录后按 E 继续。选择放弃会按阵亡结算。"}
+        };
+        for(int i=0;i<rows.length;i++){
+            label(rows[i][0],274,205+56*i,133,22,JADE);
+            label(rows[i][1],786,205+56*i,885,21,BONE);
+        }
+        button(GUIDE,"返回 [Esc]",720,674,256,true);
+    }
+}

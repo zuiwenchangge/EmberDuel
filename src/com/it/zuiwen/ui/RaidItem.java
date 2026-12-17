@@ -1,0 +1,72 @@
+package com.it.zuiwen.ui;
+
+import java.io.Serializable;
+import java.util.UUID;
+
+/** 同名物品按实例区分。slot 只表示主城预选位置，出发前物品仍在仓库。 */
+final class RaidItem implements Serializable {
+    private static final long serialVersionUID = 1L;
+    private static final int[] PRICES = {50,200,800,3000,12000};
+    private static final int[] POINTS = {1,1,2,3,5};
+    final long id = UUID.randomUUID().getMostSignificantBits();
+    String kind;
+    final int size;
+    int value;
+    boolean foil;
+    String name,desc,slot="";
+    int code,insuredCode;
+    // 格号从 1 开始。旧档缺少这两个字段时自动从空位排起。
+    int cell;
+    boolean turned;
+    boolean physical,initial,insured;
+
+    RaidItem(String kind,String name,String desc,int size,int value) {
+        this.kind=kind;
+        this.name=name;
+        this.desc=desc;
+        this.size=size;
+        this.value=value;
+        physical=true;
+    }
+
+    RaidItem(int code,boolean physical) {
+        this("card",RaidCards.name(code),RaidCards.desc(code),1,PRICES[RaidCards.grade(code)]);
+        this.code=code;
+        this.physical=physical;
+    }
+
+    boolean card() { return kind.equals("card"); }
+    boolean inLibrary(){return card()||kind.equals("mystery");}
+    // 旧存档中的卡牌描述只作兼容，按牌号和强化等级显示当前规则。
+    String effect(){return card()?RaidCards.desc(code):desc;}
+    String profession(){
+        int j=RaidCards.job(code);
+        return j<0?"通用":Raid.JOBS[j];
+    }
+    void identify(){
+        if(!kind.equals("mystery"))return;
+        kind="card";name=RaidCards.name(code);desc=RaidCards.desc(code);
+        value=PRICES[RaidCards.grade(code)]*(foil?2:1);
+    }
+    boolean equipment() { return kind.equals("sword") || kind.equals("armor") || kind.equals("charm"); }
+    boolean wearable() { return equipment() || kind.equals("pack"); }
+    boolean protectable() { return physical && !wearable(); }
+    int premium() { return (value+4)/5; }
+    int points() { return card() ? POINTS[RaidCards.grade(code)] : 0; }
+
+    void upgrade() {
+        code+=100;
+        name=RaidCards.name(code);
+        desc=RaidCards.desc(code);
+    }
+
+    String label() {
+        return card() ? (foil?"闪 · ":"")+"DCBAS".charAt(RaidCards.grade(code))+" "+name : name;
+    }
+
+    String info() {
+        if (!card()) return (insured ? "已保 " : "")+size+"格 · "+value+"金 · "+desc;
+        String origin=initial ? "初始" : physical ? value+"金" : "临时";
+        return profession()+" "+RaidCards.cost(code)+"费 · "+origin+" · "+effect();
+    }
+}

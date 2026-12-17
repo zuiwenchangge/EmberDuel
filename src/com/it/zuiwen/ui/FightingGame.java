@@ -85,6 +85,7 @@ public class FightingGame {
 
                 //5.4玩家的回合:(选择行动)
                 playerTurn(player,enemy);
+                enemy.defending=false; // 玩家行动结束，本轮防御到期
 
                 //5.5判断敌人是否死亡
                 if(!enemy.isAlive()){

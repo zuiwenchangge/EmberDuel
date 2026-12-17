@@ -5,6 +5,9 @@ import java.util.ArrayList;
 //我方游戏角色
 public class HeroCharater extends Charater {
     public ArrayList<String> skillList;
+    public int maxMP = 50;
+    public int mp = maxMP;
+    public final ArrayList<Consumable> packageList = new ArrayList<>();
 
 
     //顺手把集合的对象也创建了
