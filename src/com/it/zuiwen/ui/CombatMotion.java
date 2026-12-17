@@ -122,9 +122,19 @@ final class CombatMotion {
         boolean dead=t>=0&&after.enemyHp<=0;
         boolean hurt=t>=0&&(after.enemyHp<before.enemyHp||dotOnly||dead);
         boolean counter=turn&&strike;
-        enemy.draw(world,FOE,472,294,t,counter,hurt,dead,heavy);
+        if(before.rival==null)enemy.draw(world,FOE,472,294,t,counter,hurt,dead,heavy);
+        else{
+            var flip=(Graphics2D)world.create();flip.translate(1440,0);flip.scale(-1,1);
+            var actor=art.attacks[before.rival.job];
+            if(dead||hurt&&!counter)actor.react(flip,HERO,472,305,t,heavy,false,dead);
+            else if(counter){
+                actor.draw(flip,HERO,472,305,age);
+                actor.release(flip,HERO,472,305,FOE,age,tint);
+            }else actor.idle(flip,HERO,472,305);
+            flip.dispose();
+        }
         if(strike&&!turn)art.attacks[scene.job].release(world,HERO,472,315,FOE,age,tint);
-        if(counter)enemy.effect(world,FOE,472,294,HERO,t,heavy);
+        if(counter&&before.rival==null)enemy.effect(world,FOE,472,294,HERO,t,heavy);
         if(!strike&&!dotOnly&&power>0){
             glow(world,origin,334,157,alpha(tint,power*.32));
             for(int i=0;i<3;i++){

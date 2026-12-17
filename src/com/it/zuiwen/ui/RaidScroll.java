@@ -209,7 +209,8 @@ final class RaidScroll {
                 text(g,detail.substring(comma+1),121,center+61,UI,17,enabled?BONE:MIST);
             }else wrap(detail,121,center+(count<3?34:28),188,count==4?15:17,count==4?2:3,enabled?BONE:MIST);
         }
-        text(g,m.abyss()?"深渊敌人生命 +25%":"点选路标或按数字键",121,683,UI,17,MIST);
+        if(m.canExplore())button(REGION,"区域探索 [X]",121,676,200);
+        else text(g,m.abyss()?"深渊敌人生命 +25%":"点选路标或按数字键",121,683,UI,17,MIST);
         button(BACK,"返回 [Esc]",121,751,176);
     }
     private void header(Raid r){

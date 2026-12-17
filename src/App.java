@@ -32,7 +32,7 @@ public class App {
         if(window!=null)window.dispose();
     }
     private static void launch(BufferedImage cover,BufferedImage icon,boolean setup){
-        JFrame window=new JFrame("余烬之境  3.2  |  万象藏馆");
+        JFrame window=new JFrame("余烬之境  3.3  |  暗潮远征");
         window.setBackground(Color.BLACK);
         window.setIconImage(icon);
         window.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);

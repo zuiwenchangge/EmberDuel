@@ -33,7 +33,7 @@ final class HomeView {
         fill(title,grad(y,c(0xfff9d3),h,c(0xf4a838)),TITLE);
         title.dispose();
         Skin.ornament(g,CENTER,342,255);
-        text(g,"万 象 藏 馆",CENTER,317,KAI,24,FOAM);
+        text(g,"暗 潮 远 征",CENTER,317,KAI,24,FOAM);
         boolean ready=ui.journal!=null&&!ui.readFailed;
         Tower auto=ready?ui.journal.preview(AUTO):null;
         boolean raid=ready&&ui.journal.raiding();
@@ -65,7 +65,7 @@ final class HomeView {
             text(g,"存档读取失败，请点击左上角重试",CENTER,771,UI,18,LIGHT);
         else if(raid&&ui.journal.climbing())text(g,"旧档有两段旅途，请选择要保留的模式",CENTER,777,UI,18,LIGHT);
         else if(!ui.message.isEmpty())text(g,ui.message,CENTER,777,UI,18,LIGHT);
-        text(g,"3.2",1386,774,NUM,18,alpha(BONE,.73));
+        text(g,"3.3",1386,774,NUM,18,alpha(BONE,.73));
     }
     private static void entry(Graphics2D g,GamePanel ui,int id,String label,int y,boolean enabled){
         if(enabled&&!ui.busy)ui.buttons.put(id,new Rectangle(CENTER-140,y-21,280,42));

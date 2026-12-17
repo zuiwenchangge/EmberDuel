@@ -51,6 +51,8 @@ final class SalvageView {
     String hint(){
         if(!message.isBlank())return message;
         if(grid())return packed?"拖拽移动或交换同形物品   ·   R 旋转   ·   放入保险箱后无法使用":"旧行囊缺少连续空间，请在背包页移出部分物品";
+        if(!v.inventory&&v.r.route.zone!=null&&!room())return "点相邻地点移动  ·  移动和侦察 1 回合，决斗 2 回合，整理免费  ·  超过 30 回合每步失去 3 点生命";
+        if(room()&&v.r.route.zone!=null)return "区域回合 "+v.r.route.zone.turn+" / 30    ·    整理与拾取不消耗回合";
         if(room())return "免费搜索剩余 "+v.r.route.freeSearches()+" 次    ·    "+(v.r.route.bonusSearch()?"本局可免一次超额威胁":"额外搜索 +5 威胁")+"    ·    强开另加 15 威胁";
         return v.r.note;
     }

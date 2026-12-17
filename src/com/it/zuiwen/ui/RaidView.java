@@ -11,7 +11,7 @@ import static com.it.zuiwen.ui.Sound.Cue.*;
 /** Binds the current revision to its actions. Never expose a speculative transfer to the player. */
 final class RaidView {
     static final int OPEN=138,BACK=201,BAG=202,ABANDON=203,YES=204,NO=205,PREV=206,NEXT=207,
-            GUIDE=208,RELOAD=209,LOCATE=210,DECK=211, GROUP=300, NODE=400,DECK_CARD=500,FIRST=1000;
+            GUIDE=208,RELOAD=209,LOCATE=210,DECK=211, REGION=212, GROUP=300, NODE=400,DECK_CARD=500,FIRST=1000;
     static final int PICK_HERO=220,VAULT=221,CHANGE_CARD=222,TAKE_CARD=223,LIBRARY=224,PACK_DONE=225,
             ITEM=230,DROP=250,PER_PAGE=12;
     enum Step { HERO, STARTER, PACK, STORAGE }
@@ -180,6 +180,7 @@ final class RaidView {
         }
         if(ui.busy||cardOpen||pending!=null||guide||r==null||battle()||!homeVault&&salvage.room()||spoils())return;
         if(!r.active&&(step==Step.STARTER||step==Step.HERO))return;
+        if(r.active&&r.route.zone!=null&&!inventory)return;
         if(onMap()){
             mapOffset=RaidScroll.offset(r.route,mapOffset-delta*RaidScroll.STEP);
             invalidate();return;
@@ -225,7 +226,8 @@ final class RaidView {
             else if(k==KeyEvent.VK_LEFT||k==KeyEvent.VK_RIGHT)pageBy(k==KeyEvent.VK_LEFT?-1:1);
         }
         else if(onMap()&&pending==null&&!guide){
-            if(k==KeyEvent.VK_UP||k==KeyEvent.VK_LEFT)pageBy(-1);
+            if(k==KeyEvent.VK_X)click(REGION);
+            else if(k==KeyEvent.VK_UP||k==KeyEvent.VK_LEFT)pageBy(-1);
             else if(k==KeyEvent.VK_DOWN||k==KeyEvent.VK_RIGHT)pageBy(1);
             else if(k==KeyEvent.VK_SPACE||k==KeyEvent.VK_HOME)click(LOCATE);
             else if(k>=KeyEvent.VK_1&&k<=KeyEvent.VK_4)click(FIRST+k-KeyEvent.VK_1);
@@ -287,6 +289,7 @@ final class RaidView {
             ui.showScreen(origin);r=null;db=null;actions.clear();supplies.clear();homeVault=cityOpen=false;return;
         }
         if(id==RELOAD){load();return;}
+        if(id==REGION&&onMap()&&r.route.canExplore()){submit(-1,copy->copy.route.explore());return;}
         if(id==LOCATE&&onMap()){mapOffset=0;invalidate();return;}
         if(r==null)return;
         if(homeVault&&id==OPEN){
@@ -408,7 +411,7 @@ final class RaidView {
                     RaidFight after=next.active?next.route.fight:null;
                     boolean transition=next.active!=r.active;
                     boolean won=before!=null&&after==null&&next.active;
-                    boolean searched=salvage.room()&&r.route.remaining()==0&&next.active&&next.route.searching()&&next.route.remaining()>0;
+                    boolean searched=(salvage.room()||r.active&&r.route.zone!=null&&!inventory)&&r.route.remaining()==0&&next.active&&next.route.searching()&&next.route.remaining()>0;
                     int dealt=before!=null&&after!=null?before.enemyHp-after.enemyHp:0;
                     int taken=before!=null&&after!=null?before.hp-after.hp:0;
                     var cue=transition?(next.active?DEAL:next.escapes>r.escapes?WIN:LOSE):

@@ -21,14 +21,25 @@ final class RaidRoute implements Serializable {
     RaidItem found(){return loot.isEmpty()?null:loot.get(0);}
     int remaining(){return loot.size();}
     RaidItem find(int index){return loot.get(index);}
-    boolean searching(){return title.equals("物资")||title.equals("锁门");}
+    RaidZone zone;
+    private int explored;
+    boolean canExplore(){
+        return r.active&&choosing()&&floor%5==0&&floor<=15&&(floor<15||deep)&&(explored&(1<<(floor/5)))==0;
+    }
+    void explore(){
+        if(!canExplore())throw new IllegalStateException("当前不可进入区域");
+        explored|=1<<(floor/5);
+        zone=new RaidZone(this);title="区域探索";
+    }
+    void leaveZone(){zone=null;onward();}
+    boolean searching(){return zone!=null&&!loot.isEmpty()||title.equals("物资")||title.equals("锁门");}
     int freeSearches(){return Math.max(0,3-Integer.bitCount(searched));}
     String container="";
     int floor, threat;
     String title, info;
     RaidFight fight;
     private boolean hunted, fought, deleting, explained;
-    private final ArrayList<RaidItem> loot = new ArrayList<>();
+    final ArrayList<RaidItem> loot = new ArrayList<>();
     private final ArrayList<RaidItem> stock = new ArrayList<>();
     private int[] rewards = new int[0];
     int rewardCount(){return rewards.length;}
@@ -257,6 +268,10 @@ final class RaidRoute implements Serializable {
         r.hp = fight.hp;
         if (r.hp <= 0) {
             r.finish(false);
+            return;
+        }
+        if(zone!=null){
+            if(fight.enemyHp<=0||fight.escaped)zone.finishDuel(this);
             return;
         }
         if (fight.enemyHp > 0) return;
@@ -592,6 +607,9 @@ final class RaidRoute implements Serializable {
     void actions(ArrayList<RaidAction> out) {
         if (!r.active) return;
         if (fight != null) combatActions(out);
+        else if(zone!=null){
+            if(loot.isEmpty())zone.actions(this,out);else searchChoices(out,0);
+        }
         else switch (title) {
             case "选路" -> mapActions(out);
             case "旅人" -> traveler(out);

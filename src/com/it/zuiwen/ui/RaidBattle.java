@@ -43,7 +43,7 @@ final class RaidBattle {
         g.drawImage(art.wares[7],265,13,44,44,null);
         text(g,""+r.gold,351,32,NUM,23,SUN);
         text(g,"威胁  "+r.route.threat,463,33,UI,19,BONE);
-        text(g,Raid.MAPS[r.map]+"   ·   第 "+r.route.floor+" 层",720,33,KAI,25,SUN);
+        text(g,f.rival==null?Raid.MAPS[r.map]+"   ·   第 "+r.route.floor+" 层":r.route.zone.name+"  ·  决斗",720,33,KAI,25,SUN);
         p.deckButton(955,33);
         p.button(BACK,"返回 [Esc]",1115,33,132,false);
         p.button(GUIDE,"手记 [H]",1249,33,112,false);
@@ -59,11 +59,24 @@ final class RaidBattle {
         for(int x:new int[]{335,1105})glow(g,x,349,240,alpha(x==335?ICE:CORAL,.16));
         if(v.motion==null){
             art.attacks[r.job].idle(g,335,472,315);
-            art.monsters[f.foe].draw(g,1105,472,294,0,false,false,false,false);
+            if(f.rival==null)art.monsters[f.foe].draw(g,1105,472,294,0,false,false,false,false);
+            else{
+                var flip=(Graphics2D)g.create();flip.translate(1440,0);flip.scale(-1,1);
+                art.attacks[f.rival.job].idle(flip,335,472,305);flip.dispose();
+            }
         }
         if(f.hp>0&&f.enemyHp>0)intent();
         health(335,HeroSelect.NAMES[r.job]+" · "+Raid.JOBS[r.job],f.hp,r.maxHp,f.shield,f.powers());
-        health(1105,r.route.hidden?City.BOSS[r.map]:Duel.foeName(f.foe),f.enemyHp,f.enemyMax,f.enemyShield,f.status().replaceFirst("^盾[0-9]+ *",""));
+        if(f.rival!=null){
+            var rival=r.route.zone.duelist;
+            var panel=cut(497,264,446,140,14);
+            fill(g,alpha(NIGHT,.88),panel);line(g,alpha(GOLD,.6),1.2f,panel);
+            text(g,"对方上回合出牌",720,292,KAI,23,SUN);
+            RaidText.effect(g,f.history.isEmpty()?"首次交锋，观察对方意图":f.history,720,336,410,55,18,true);
+            text(g,"手牌 "+f.rival.hand.size()+"    抽牌堆 "+f.rival.draw.size()+"    弃牌堆 "+f.rival.discard.size(),720,381,UI,16,ICE);
+            health(1105,rival.name()+" · "+rival.style(),f.enemyHp,f.enemyMax,f.enemyShield,
+                (f.status().replaceFirst("^盾[0-9]+ *","")+" "+f.rival.powers()).trim());
+        }else health(1105,r.route.hidden?City.BOSS[r.map]:Duel.foeName(f.foe),f.enemyHp,f.enemyMax,f.enemyShield,f.status().replaceFirst("^盾[0-9]+ *",""));
     }
     private void intent(){
         String intent=f.intent().split(" · ")[0];
@@ -74,7 +87,8 @@ final class RaidBattle {
         line(g,attack?CORAL:ICE,1.7f,flag);
         icon(g,intent.contains("防御")?"shield":"sword",1135-w/2,110,1.18,attack?CORAL:ICE);
         text(g,intent,1123,110,UI,21,BONE);
-        text(g,"预计受到 "+f.incoming()+" 点伤害",1105,153,UI,17,attack?CORAL:ICE);
+        if(f.rival==null)text(g,"预计受到 "+f.incoming()+" 点伤害",1105,153,UI,17,attack?CORAL:ICE);
+        else text(g,intent.contains("撤离")?"本回合结束后带走全部物资":"意图预告  ·  "+Raid.JOBS[f.rival.job]+"  ·  "+f.rival.energy+" 能量",1105,153,UI,18,SUN);
     }
     private void health(int x,String who,int hp,int max,int shield,String state){
         text(g,who,x,492,UI,19,BONE);
