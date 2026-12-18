@@ -2,6 +2,8 @@
 
 **先记住一件事。** 在 IDEA 按 Ctrl+S，改动写进了磁盘文件。执行一次 `git commit`，这些改动才有了可以找回的历史记录。每做完一个能单独说明的小改动，就值得提交一次。
 
+**要把修改同步到 GitHub？** 打开 [GitHub 同步教程](GitHub同步.md)，按“开始前、提交、推送、核对”的顺序操作。
+
 ## 1. 找到项目，看看已经有哪些版本
 
 建议在 IDEA 用“文件 → 打开”直接打开主目录 `E:\codex\java课设\EmberDuel`。在底部打开“终端”，选 PowerShell。也可以在 Windows 里打开 PowerShell。下面的命令逐行执行，遇到报错先停下。
@@ -25,6 +27,7 @@ git tag --list
 | `v3.2` | 万象藏馆 | fightinggame-before33.zip |
 | `v3.3` | 暗潮远征 | fightinggame-before331.zip |
 | `v3.3.1` | 贪婪与代价 | 建库时的开发目录 |
+| `v3.3.2` | 百变构筑 | 首次推送 GitHub 前的开发目录 |
 
 旧提交按源码备份顺序导入，时间代表导入时间。3.1 至 3.3 的备份没有附带依赖和演示文件，所以按脚本补入了当前 `lib` 中的四个 JAR，并补入对应 README 引用的演示资料。只有运行包的其他旧版本没有单独建立源码标签。教程在 3.3.1 之后另存为一次文档提交。
 
@@ -99,7 +102,7 @@ git status
 
 **大改动可以先开分支。** 在干净的 main 上运行 `git switch -c feature/menu`，照常修改、测试、提交。做好后运行 `git switch main`，再运行 `git merge --ff-only feature/menu`。如果提示不能快进合并，保留两个分支，先比较历史。
 
-**正式发布再加标签。** 例如真正完成 3.3.2、确认提交正确并通过测试后，执行 `git tag -a v3.3.2 -m "余烬之境 3.3.2"`。标签本身不会改游戏标题、脚本或 JAR 文件名。普通修改只需要 commit。
+**正式发布再加标签。** 例如真正完成 3.3.3、确认提交正确并通过测试后，执行 `git tag -a v3.3.3 -m "余烬之境 3.3.3"`。标签本身不会改游戏标题、脚本或 JAR 文件名。普通修改只需要 commit。
 
 ## 4. 写错了，怎么找回
 
@@ -125,31 +128,13 @@ Set-Location -LiteralPath '..\EmberDuel-v3.3-preview'
 
 ## 5. 两个目录如何配合
 
-- **默认在 EmberDuel 改和提交。** 它的 main 是日常使用的主线。
-- `E:\IJ IDEA\project1\fightinggame` 是另一份独立仓库。它的 origin 指向本机 EmberDuel，文件不会自动同步。不要把两个窗口里的同名文件当作同一个文件。
-
-在主目录完成提交后，想让 IDEA 副本跟上，先在副本中确认当前位于 main、没有本地改动，再运行以下命令。只会拉取已提交的内容。
-
-```powershell
-Set-Location -LiteralPath 'E:\IJ IDEA\project1\fightinggame'
-git status
-git pull --ff-only --tags origin main
-```
-
-如果改动已经写在 fightinggame，先在那里提交。再到 EmberDuel 的干净 main 上执行下面的命令。两边各自都有新提交时，最后一步会安全停下，此时请保留两份代码，先看差异。
-
-```powershell
-Set-Location -LiteralPath 'E:\codex\java课设\EmberDuel'
-git fetch 'E:/IJ IDEA/project1/fightinggame' main
-git --no-pager log --oneline --left-right main...FETCH_HEAD
-git merge --ff-only FETCH_HEAD
-```
+两个目录都使用同一 GitHub 私有仓库，工作文件各自独立。平时选一个目录改代码，在这里提交并推送。换到另一份时，先确认工作区干净，再运行 `git pull --ff-only --tags origin main`。详见 [GitHub 同步教程](GitHub同步.md)。
 
 ## 6. 备份、隐私和 GitHub
 
-两个仓库的提交作者都是 `zuiwen`，邮箱暂用 `zuiwen@local.invalid`，只对各自仓库生效。可以用 `git config --local user.name` 和 `git config --local user.email` 查看。若要让将来的提交关联 GitHub，复制 GitHub 邮箱设置里给你的 noreply 地址或已验证邮箱，在需要提交的目录执行 `git config --local user.email "替换成你的邮箱"`。更改只影响新提交。
+两个仓库的新提交使用 GitHub 用户名 `zuiwenchangge` 和该账号的隐私邮箱。早期提交保留原署名 `zuiwen`。可以用 `git config user.name` 和 `git config user.email` 查看当前项目的作者配置。
 
-目前没有上传 GitHub。两个项目都在 E 盘，同一块盘损坏可能一起丢失。上级目录的 `EmberDuel-3.3.1.bundle` 是建库时的一次离线备份，可以复制到另一块硬盘。以后有重要提交时，在主目录重新制作一个带时间的新文件。
+GitHub 保存已推送的版本。上级目录的 `EmberDuel-3.3.1.bundle` 是建库时的一次离线备份，可以复制到另一块硬盘。以后有重要提交时，在主目录重新制作一个带时间的新文件。
 
 ```powershell
 $file = "..\EmberDuel-$(Get-Date -Format 'yyyyMMdd-HHmmss').bundle"
