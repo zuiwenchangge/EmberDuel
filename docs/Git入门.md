@@ -6,17 +6,16 @@
 
 ## 1. 找到项目，看看已经有哪些版本
 
-建议在 IDEA 用“文件 → 打开”直接打开主目录 `E:\codex\java课设\EmberDuel`。在底部打开“终端”，选 PowerShell。也可以在 Windows 里打开 PowerShell。下面的命令逐行执行，遇到报错先停下。
+用 IDEA 打开项目文件夹，在底部打开「终端」并选择 PowerShell。也可以在包含 `README.md` 和 `build.ps1` 的目录直接打开 PowerShell。
 
 ```powershell
-Set-Location -LiteralPath 'E:\codex\java课设\EmberDuel'
 git rev-parse --show-toplevel
 git status
-git --no-pager log --oneline --decorate -6
+git --no-pager log --oneline --decorate -10
 git tag --list
 ```
 
-- 第一条进入项目。第二条打印仓库根目录，末尾应当是 `EmberDuel`。上一级“java课设”还有其他资料。
+- 第一条命令打印仓库根目录。确认它是你正在编辑的项目。
 - `On branch main` 表示在主分支。看到 `working tree clean`，表示当前没有待提交的改动。被忽略的存档和打包文件仍可能存在。
 - 历史从新到旧排列。每行开头的短编号能定位一次提交。HEAD 表示当前所在位置，main 会随着提交往前走，标签固定标记某个版本。
 
@@ -118,23 +117,24 @@ git status
 想完整看看 3.3 的样子，建议另建一个目录。下面的命令从主目录执行，目标目录必须尚不存在。
 
 ```powershell
+$mainDir = (Get-Location).Path
 git worktree add --detach '..\EmberDuel-v3.3-preview' v3.3
 Set-Location -LiteralPath '..\EmberDuel-v3.3-preview'
 .\build.ps1
 .\run.bat
 ```
 
-这里需要 JDK 17 或更高版本。先构建再启动，因为根目录的游戏 JAR 没有收进 Git。预览目录可独立运行，避免让旧程序读写新存档。若想在预览里继续开发，先用 `git switch -c fix/old-version` 建分支。回到主目录用第一节的 Set-Location 命令。
+这里需要 JDK 17 或更高版本。先构建再启动，因为根目录的游戏 JAR 没有收进 Git。预览目录可独立运行，避免让旧程序读写新存档。若想在预览里继续开发，先用 `git switch -c fix/old-version` 建分支。在预览目录中运行 `Set-Location -LiteralPath $mainDir` 即可回到原项目。
 
-## 5. 两个目录如何配合
+## 5. 在多个工作目录间切换
 
-两个目录都使用同一 GitHub 私有仓库，工作文件各自独立。平时选一个目录改代码，在这里提交并推送。换到另一份时，先确认工作区干净，再运行 `git pull --ff-only --tags origin main`。详见 [GitHub 同步教程](GitHub同步.md)。
+同一仓库的不同克隆各自保存文件。先在正在使用的目录提交并推送，再去另一份工作区检查 `git status`。确认位于干净的 main 分支后，运行 `git pull --ff-only --tags origin main`。详见 [GitHub 同步教程](GitHub同步.md)。
 
-## 6. 备份、隐私和 GitHub
+## 6. 备份和隐私
 
-两个仓库的新提交使用 GitHub 用户名 `zuiwenchangge` 和该账号的隐私邮箱。早期提交保留原署名 `zuiwen`。可以用 `git config user.name` 和 `git config user.email` 查看当前项目的作者配置。
+用 `git config user.name` 和 `git config user.email` 查看提交署名。若要隐藏个人邮箱，可在 GitHub 邮箱设置中找到自己的 noreply 地址并配置到当前仓库。
 
-GitHub 保存已推送的版本。上级目录的 `EmberDuel-3.3.1.bundle` 是建库时的一次离线备份，可以复制到另一块硬盘。以后有重要提交时，在主目录重新制作一个带时间的新文件。
+GitHub 保存已推送的版本。在仓库根目录执行以下命令，可以把所有本地分支和标签另存为离线备份。将生成的文件复制到另一块硬盘保管。
 
 ```powershell
 $file = "..\EmberDuel-$(Get-Date -Format 'yyyyMMdd-HHmmss').bundle"
@@ -142,10 +142,10 @@ git bundle create $file --all
 git bundle verify $file
 ```
 
-要从初始备份恢复，在“java课设”目录执行下面的命令。请选择还不存在的新目录，以便保留手头的项目。
+恢复时请在存放备份的目录打开 PowerShell，找到对应文件，再克隆到一个尚不存在的新目录。下面以 `EmberDuel-3.3.1.bundle` 为例，请换成实际文件名。
 
 ```powershell
-Set-Location -LiteralPath 'E:\codex\java课设'
+Get-ChildItem -Filter '*.bundle'
 git clone '.\EmberDuel-3.3.1.bundle' '.\EmberDuel-恢复'
 Set-Location -LiteralPath '.\EmberDuel-恢复'
 git tag --list

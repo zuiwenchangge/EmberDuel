@@ -1,26 +1,21 @@
 # 余烬之境 · 从本机同步到 GitHub
 
-[打开私有仓库 zuiwenchangge/EmberDuel](https://github.com/zuiwenchangge/EmberDuel) · [查看 main 的提交历史](https://github.com/zuiwenchangge/EmberDuel/commits/main/) · [查看版本标签](https://github.com/zuiwenchangge/EmberDuel/tags)
+[打开仓库 zuiwenchangge/EmberDuel](https://github.com/zuiwenchangge/EmberDuel) · [查看 main 的提交历史](https://github.com/zuiwenchangge/EmberDuel/commits/main/) · [查看版本标签](https://github.com/zuiwenchangge/EmberDuel/tags)
 
 记住这个顺序就够了。**开工前先拉取，改完后先提交，再推送，最后去网页核对。** 保存文件只改变本机文件，commit 把选中的改动记入本地历史，push 才把提交送到 GitHub。
 
 ## 第一步　选一个目录
 
-在 IDEA 底部打开“终端”，选择 PowerShell。两个目录任选一个。建议平时固定用同一个，换目录时再同步。
+从 IDEA 打开项目底部的「终端」，或在包含 `build.ps1` 的项目根目录打开 PowerShell。如果刚通过 `git clone` 下载仓库，请先进入新建的 `EmberDuel` 目录。
 
-| 你正在使用的项目 | PowerShell 命令 |
-| --- | --- |
-| EmberDuel 主目录 | `Set-Location -LiteralPath 'E:\codex\java课设\EmberDuel'` |
-| IDEA 副本 | `Set-Location -LiteralPath 'E:\IJ IDEA\project1\fightinggame'` |
-
-两边都已经配置了 `origin`，它是 GitHub 仓库地址的简称。`main` 是主分支。IDEA 副本还保留了原来的本机地址 `local-main`，日常使用 `origin` 即可。两个文件夹里的文件不会自动跟着另一边变化。
+`origin` 是克隆时记录的远程仓库简称，`main` 是本项目的主分支。推送前先检查目标。只有仓库所有者或获授权的协作者才能向原仓库推送，个人练习可以使用自己的仓库。
 
 ```powershell
 git remote get-url origin
 git status -sb
 ```
 
-第一行应返回 `https://github.com/zuiwenchangge/EmberDuel.git`。第二行应显示 `## main...origin/main`。如果下面还列出了文件，说明已经有尚未提交的修改，先按第三步检查和提交自己的修改。若当前分支不是 main，先确认自己是否在做分支练习。
+如果直接克隆本项目，第一行通常返回 `https://github.com/zuiwenchangge/EmberDuel.git`。使用个人仓库时，这里应指向自己的远程地址。第二行通常显示 `## main...origin/main`。如果下面还列出了文件，说明已经有尚未提交的修改，先按第三步检查和提交自己的修改。若当前分支不是 main，先确认自己是否在做分支练习。
 
 ## 第二步　开始改代码前拉取
 
@@ -69,7 +64,7 @@ git rev-parse HEAD origin/main
 
 最后两行长编号相同，表示当前提交和刚取回的远程 main 一致。再打开上面的“提交历史”链接，核对最新说明和短编号。若状态仍列出文件，这些工作区改动还没进入该提交。
 
-**换到另一个项目目录时，重新执行第一、二步。** 比如上午在 IDEA 副本里改完并推送，晚上打开 EmberDuel 主目录，只要工作区干净，直接拉取就能接着写。
+**换到另一个项目目录时，重新执行第一、二步。** 比如上午在笔记本上改完并推送，晚上打开台式机上的同一项目，只要工作区干净，直接拉取就能接着写。
 
 ## 也可以全程在 IDEA 操作
 
@@ -98,16 +93,18 @@ git push origin v3.3.3
 | `ahead 1` | 本地多了一个提交，运行 `git push origin main` |
 | `behind 1` | 远端多了一个提交，工作区干净时执行第二步 |
 | `non-fast-forward`、`rejected` 或两边各有新提交 | 先提交本地工作，在干净的 main 上运行 `git fetch origin` 和 `git log --oneline --left-right main...origin/main` 看双方改动。如果这些本地提交还没分享过，可执行 `git rebase origin/main`，成功后再推送。遇到冲突拿不准时用 `git rebase --abort` 回到操作前，保留双方记录，不要强推 |
-| `Repository not found` | 私有仓库要用有权访问的账号。先用浏览器登录 zuiwenchangge 打开仓库，再核对 `git remote get-url origin` |
+| `Repository not found` | 先用自己的账号在浏览器打开目标仓库，确认有访问权限，再核对 `git remote get-url origin` |
 | `not a git repository` | 当前目录不对，返回第一步 |
 | 刚下载的项目没有游戏 JAR | 使用 JDK 17 或更高版本，在根目录运行 `.\build.ps1`，成功后运行 `.\run.bat` |
 
-本机两个仓库都已设置新提交作者 `zuiwenchangge` 和 GitHub 隐私邮箱。旧提交保留原署名。换电脑时，在空目录的上一级运行 `git clone https://github.com/zuiwenchangge/EmberDuel.git`，进入新项目后配置该电脑的提交身份。
+换电脑时，在准备存放项目的目录执行 `git clone https://github.com/zuiwenchangge/EmberDuel.git`。如果你使用个人副本，请把地址换成自己的仓库地址。在新项目中检查提交署名。
 
 ```powershell
 Set-Location -LiteralPath '.\EmberDuel'
-git config --local user.name zuiwenchangge
-git config --local user.email '246085909+zuiwenchangge@users.noreply.github.com'
+git config user.name
+git config user.email
 ```
+
+需要修改时，用 `git config --local user.name "你的署名"` 和 `git config --local user.email "你的提交邮箱"`，将引号内的提示换成自己的信息。若不想展示个人邮箱，可使用 GitHub 邮箱设置中的 noreply 地址。
 
 **隐私提醒**　个人存档、数据库配置、构建目录和安装包都已忽略。不要把密码或访问令牌写进源码、提交说明或远程地址。需要保留本地存档时，请退出游戏后单独备份 `.local`。
