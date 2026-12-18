@@ -55,7 +55,7 @@ final class RaidZone implements Serializable {
             stock.add(items);left.add(new ArrayList<>());
             if(type==0||type==8)continue;
             for(int j=0;j<(type==7?3:2);j++){
-                if(type==1||type==6&&j==0)items.add(new RaidItem(2+rng.nextInt(6)*4+rng.nextInt(2+Math.min(1,stage)),true));
+                if(type==1||type==6&&j==0)items.add(new RaidItem(Forms.randomLine(rng)+rng.nextInt(2+Math.min(1,stage)),true));
                 else if((type==2||type==4)&&j==0)items.add(new RaidItem("potion","秘药","恢复 15 生命",1,150));
                 else if(type==3&&j==0)items.add(new RaidItem("key","宝库钥匙","可打开一处锁门",1,200));
                 else{

@@ -16,7 +16,7 @@ final class RaidDeck {
         boolean full=v.deckSource==DECK,draw=v.deckSource==DRAW_PILE;
         String title=full?"本局牌组":draw?"抽牌堆":"弃牌堆";
         int n=v.deckCount();
-        SceneCache.draw(g,v.battle()||v.spoils()?art.stages[r.map]:art.maps[r.map],0,0,1440,810);
+        SceneCache.draw(g,v.practice!=null?art.dojo:v.battle()||v.spoils()?art.stages[r.map]:art.maps[r.map],0,0,1440,810);
         rect(g,grad(0,alpha(NIGHT,.76),810,alpha(NIGHT,.88)),0,0,1440,810);
         rect(g,grad(0,c(0x1d3846),91,NIGHT),0,0,1440,91);
         rect(g,alpha(GOLD,.68),0,90,1440,1);

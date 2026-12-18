@@ -8,7 +8,7 @@ import static com.it.zuiwen.db.SaveStore.Slot.*;
 /** 登录后的港口。存档只读预览，点击继续时才恢复旅途。 */
 final class HomeView {
     static final int VAULT=148,SETTINGS=149,RETURN=150,LIBRARY=151,CITY=152;
-    static final int ABANDON=153,CANCEL=154,CONFIRM=155;
+    static final int TRAINING=156,ABANDON=153,CANCEL=154,CONFIRM=155;
     private static final int CENTER=542;
     private static final Color SHADOW=c(0x091522),LIGHT=c(0xffe39a),FOAM=c(0x95e6ed);
     private static final Shape TITLE=font(BRUSH,152)
@@ -33,18 +33,19 @@ final class HomeView {
         fill(title,grad(y,c(0xfff9d3),h,c(0xf4a838)),TITLE);
         title.dispose();
         Skin.ornament(g,CENTER,342,255);
-        text(g,"贪 婪 与 代 价",CENTER,317,KAI,24,FOAM);
+        text(g,"百 变 构 筑",CENTER,317,KAI,24,FOAM);
         boolean ready=ui.journal!=null&&!ui.readFailed;
         Tower auto=ready?ui.journal.preview(AUTO):null;
         boolean raid=ready&&ui.journal.raiding();
         boolean resume=raid||ready&&ui.journal.climbing();
         int row=resume?364:374;
-        int gap=resume?42:45;
+        int gap=resume?38:41;
         if(resume){
             entry(g,ui,59,"继续旅途",row,true);row+=gap;
         }
         entry(g,ui,11,"经典爬塔",row,true);row+=gap;
         entry(g,ui,RaidView.OPEN,"卡牌远征",row,ready);row+=gap;
+        entry(g,ui,TRAINING,"训练场",row,true);row+=gap;
         entry(g,ui,CITY,"主城",row,ui.journal!=null);row+=gap;
         entry(g,ui,VAULT,"收藏品",row,ui.journal!=null);row+=gap;
         entry(g,ui,LIBRARY,"牌库",row,ui.journal!=null);row+=gap;
@@ -65,10 +66,10 @@ final class HomeView {
             text(g,"存档读取失败，请点击左上角重试",CENTER,771,UI,18,LIGHT);
         else if(raid&&ui.journal.climbing())text(g,"旧档有两段旅途，请选择要保留的模式",CENTER,777,UI,18,LIGHT);
         else if(!ui.message.isEmpty())text(g,ui.message,CENTER,777,UI,18,LIGHT);
-        text(g,"3.3.1",1386,774,NUM,18,alpha(BONE,.73));
+        text(g,"3.3.2",1386,774,NUM,18,alpha(BONE,.73));
     }
     private static void entry(Graphics2D g,GamePanel ui,int id,String label,int y,boolean enabled){
-        if(enabled&&!ui.busy)ui.buttons.put(id,new Rectangle(CENTER-140,y-21,280,42));
+        if(enabled&&!ui.busy)ui.buttons.put(id,new Rectangle(CENTER-140,y-19,280,38));
         boolean selected=enabled&&(ui.focus==id||ui.focus<0&&ui.buttons.size()==1);
         int size=selected?34:31;
         if(selected){

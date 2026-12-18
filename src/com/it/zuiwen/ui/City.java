@@ -103,7 +103,7 @@ final class City implements Serializable {
                 "交付委托",block,RaidFind.treasure(needs[id][0],m),()->{
                     r.vault.removeAll(pay);delivered++;
                     if(id==0)r.bank+=350;
-                    else r.vault.add(new RaidItem(2+4*r.rng.nextInt(6)+(id==1?2:id==2?1:3),true));
+                    else r.vault.add(new RaidItem(Forms.randomLine(r.rng)+(id==1?2:id==2?1:3),true));
                 });
         }
     }
@@ -122,7 +122,7 @@ final class City implements Serializable {
                 String block=lv==0?"请先建设卡牌工坊":lv==1&&item.code>=100?"需要二级卡牌工坊":unavailable(r,price);
                 row(out,item.label(),price+" 金","消耗 "+price+" 金。强化后"+RaidCards.desc(item.code+100)+"。保留闪卡状态。",
                     "强化卡牌",block,item,()->{r.bank-=price;item.upgrade();});
-            }else if(mode==2&&item.card()&&!item.foil&&item.code>=2&&item.code<26&&RaidCards.grade(item.code)<=2&&seen.add(item.code)){
+            }else if(mode==2&&item.card()&&!item.foil&&Forms.series(item.code)&&RaidCards.grade(item.code)<=2&&seen.add(item.code)){
                 var pay=r.vault.stream().filter(i->i.card()&&i.code==item.code&&!i.foil&&i.slot.isEmpty()).limit(3).toList();
                 int grade=RaidCards.grade(item.code),price=grade*250;
                 String block=lv<grade?"需要 "+grade+" 级卡牌工坊":pay.size()<3?"同名原版牌不足":unavailable(r,price);
@@ -143,9 +143,13 @@ final class City implements Serializable {
             new RaidItem("armor","守夜甲","开战获得 4 盾",2,300),new RaidItem("charm","火种坠饰","篝火额外回复 5 生命",2,200),
             new RaidItem(2,true),new RaidItem(10,true),new RaidItem(18,true),
             new RaidItem(6,true),new RaidItem(14,true),new RaidItem(22,true),
-            new RaidItem(3,true),new RaidItem(11,true),new RaidItem(19,true)};
+            new RaidItem(3,true),new RaidItem(11,true),new RaidItem(19,true),
+            new RaidItem(33,true),new RaidItem(41,true),new RaidItem(49,true),
+            new RaidItem(37,true),new RaidItem(45,true),new RaidItem(53,true),
+            new RaidItem(34,true),new RaidItem(42,true),new RaidItem(50,true),
+            new RaidItem(38,true),new RaidItem(46,true),new RaidItem(54,true)};
         for(int j=0;j<wares.length;j++){
-            var i=wares[j];int need=Math.max(0,j/3-1);
+            var i=wares[j];int need=j<12?Math.max(0,j/3-1):RaidCards.grade(i.code);
             int price=i.value*(100-5*levels[4])/50;
             row(out,i.label(),price+" 金",i.effect()+"。支付 "+price+" 金，物品直接入库。",
                 "买入",levels[4]<need?"需要 "+need+" 级交易所":unavailable(r,price),i,()->{r.bank-=price;r.vault.add(i);});

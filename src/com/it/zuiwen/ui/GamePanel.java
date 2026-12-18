@@ -396,6 +396,7 @@ public final class GamePanel extends JPanel {
                 activate(buttons.keySet().iterator().next());return;
             }
             if(k==KeyEvent.VK_S){activate(64);return;}
+            if(k==KeyEvent.VK_T){activate(HomeView.TRAINING);return;}
             if(k==KeyEvent.VK_C){activate(HomeView.CITY);return;}
             if(k==KeyEvent.VK_I){activate(HomeView.VAULT);return;}
             if(k==KeyEvent.VK_L){activate(HomeView.LIBRARY);return;}
@@ -589,6 +590,7 @@ public final class GamePanel extends JPanel {
             if(id==59&&!readFailed&&journal!=null&&journal.raiding()){
                 activate(RaidView.OPEN);return;
             }
+            if(id==HomeView.TRAINING){raid.openPractice();return;}
             if(id==HomeView.CITY&&journal!=null){raid.openCity(accounts.saves());return;}
             if(id==HomeView.SETTINGS){showScreen(Screen.OPTIONS);return;}
             if((id==HomeView.VAULT||id==HomeView.LIBRARY)&&journal!=null){

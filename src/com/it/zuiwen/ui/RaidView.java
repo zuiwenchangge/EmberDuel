@@ -111,6 +111,24 @@ final class RaidView {
     int pendingId;
     RaidView(GamePanel ui,Art art){this.ui=ui;paint=new RaidPaint(this,art);salvage=new SalvageView(this,art);}
 
+    Practice practice;
+    void openPractice(){
+        practice=new Practice();
+        db=null;homeVault=cityOpen=false;error="";
+        ui.showScreen(GamePanel.Screen.RAID);
+        editPractice();
+    }
+    void editPractice(){
+        salvage.clear();actions.clear();supplies.clear();groups.clear();
+        pending=null;deckOpen=false;deckIndex=-1;reset();
+        r=new Raid();r.job=practice.job;
+        ui.sound.battle(false);invalidate();
+    }
+    void leavePractice(){
+        practice=null;r=null;
+        ui.showScreen(GamePanel.Screen.HOME);
+        invalidate();
+    }
     void openCity(SaveStore store){
         city.reset();
         open(store,true,true);
@@ -123,6 +141,7 @@ final class RaidView {
         open(store,true,false);
     }
     private void open(SaveStore store,boolean vault,boolean visitCity){
+        practice=null;
         cityOpen=visitCity;
         homeVault=vault;
         origin=ui.screen;db=store;
@@ -225,7 +244,7 @@ final class RaidView {
         return homeVault||!r.active?(supplies.size()-1)/PER_PAGE:Math.max(0,(actions.size()-1)/limit);}
     boolean battle(){return !homeVault&&r!=null&&r.active&&r.route.fight!=null;}
     boolean onMap(){return !homeVault&&r!=null&&r.active&&!inventory&&r.route.choosing();}
-    boolean selecting(){return r!=null&&!r.active&&step==Step.HERO;}
+    boolean selecting(){return practice==null&&r!=null&&!r.active&&step==Step.HERO;}
     boolean spoils(){return !homeVault&&r!=null&&r.active&&!inventory&&r.route.title.equals("战利品");}
     private void show(Step next){
         if(next==Step.STORAGE){filter.reset();supplies.clear();}
@@ -255,9 +274,11 @@ final class RaidView {
         if((homeVault||!r.active)&&to!=page)selected=to*PER_PAGE;
         page=to;invalidate();
     }
+    int starterId(int slot){return FIRST+(slot<3?6+slot:actions.size()-6+slot);}
     void key(int k){
         if(held>=0){if(k==KeyEvent.VK_ESCAPE)cancelGrab();return;}
         if(ui.busy||motion!=null)return;
+        if(practice!=null&&(!r.active||practice.ended(r))){practice.key(this,k);return;}
         if(cityOpen&&pending==null&&r!=null){
             if(k==KeyEvent.VK_ESCAPE)click(BACK);
             else if(error.isEmpty())city.key(k);
@@ -289,9 +310,13 @@ final class RaidView {
         }
         else if(r!=null&&!r.active&&pending==null&&!guide){
             if(step==Step.STARTER){
-                if(k>=KeyEvent.VK_1&&k<=KeyEvent.VK_3)click(FIRST+6+k-KeyEvent.VK_1);
+                if(k>=KeyEvent.VK_1&&k<=KeyEvent.VK_6)click(starterId(k-KeyEvent.VK_1));
             }else if(step==Step.PACK&&k==KeyEvent.VK_ENTER)click(FIRST+11);
             else if(k==KeyEvent.VK_LEFT||k==KeyEvent.VK_RIGHT)pageBy(k==KeyEvent.VK_LEFT?-1:1);
+        }
+        else if(!homeVault&&salvage.room()&&r.route.remaining()==0&&pending==null&&!guide){
+            int i=k-KeyEvent.VK_1;
+            if(i>=0&&i<actions.size()-1&&actions.get(i).run()!=null)click(FIRST+i);
         }
         else if(onMap()&&pending==null&&!guide){
             if(k==KeyEvent.VK_X)click(REGION);
@@ -313,6 +338,7 @@ final class RaidView {
     void click(int id){
         if(ui.busy||motion!=null)return;
         opening=null;fading=null;
+        if(practice!=null&&(!r.active||practice.ended(r))){practice.click(this,id);return;}
         if(id==PACK_DONE&&step==Step.STORAGE&&!homeVault)id=BACK;
         // 仅切换视图，保留地图滚动、战利品选择与行囊页，不重建远征动作。
         if(deckOpen){
@@ -351,6 +377,7 @@ final class RaidView {
             return;
         }
         if(guide){if(id==GUIDE||id==BACK){guide=false;invalidate();}return;}
+        if(practice!=null&&id!=GUIDE){practice.click(this,id);return;}
         if(cardOpen){
             if(id==BACK){cardOpen=false;invalidate();return;}
             if(id<FIRST||r.active||id-FIRST>=actions.size()
@@ -441,7 +468,7 @@ final class RaidView {
         if(!r.active){
             if(selecting()&&(index<3||index>5))return;
             if(step==Step.STARTER){
-                if(index<6||index>8)return;
+                if(index<6||index>8&&index<actions.size()-3)return;
                 if(a.run()==null){show(Step.PACK);return;}
             }
             if(index==10&&!r.wanderer&&(r.carry>0||!supplies.isEmpty())){

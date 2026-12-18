@@ -58,6 +58,7 @@ final class Art {
 
     // 每个职业保留原有的打击、招牌技和恢复图。新九宫格按防御、两组 C～S 技能排列。
     private final BufferedImage[] strikes=new BufferedImage[3],signature=new BufferedImage[3],recovery=new BufferedImage[3];
+    private final BufferedImage[][] forms=new BufferedImage[3][9];
     private final BufferedImage[][] techniques=new BufferedImage[3][9];
     private final java.util.Map<BufferedImage,BufferedImage> miniatures=new java.util.IdentityHashMap<>();
     private final BufferedImage[] classic=new BufferedImage[Loadout.Skill.values().length];
@@ -67,6 +68,7 @@ final class Art {
         if(id==0)return strikes[job];
         if(id==1)return techniques[job][0];
         if(id==29)return omens[2];
+        if(id>=33)return forms[Forms.job(id)][Forms.tile(id)];
         if(id>=30)return signature[id-30];
         int owner=RaidCards.job(id);
         return id>=26?recovery[owner]:techniques[owner][1+(id-2)%8];
@@ -113,7 +115,8 @@ final class Art {
 
     final BufferedImage market=read("fox");
     final BufferedImage[] wares=new BufferedImage[9];
-    BufferedImage chest;
+    BufferedImage chest,searchRoom,dojo;
+    final BufferedImage[] searchProps=new BufferedImage[6];
     final BufferedImage seal=sealIcon();
     // 余辉印使用独立的金边朱印，图鉴与夜市共用。
     private static BufferedImage sealIcon(){
@@ -166,8 +169,13 @@ final class Art {
             int w=goods.getWidth()/3,h=goods.getHeight()/3;
             wares[i]=sample(goods.getSubimage(i%3*w,i/3*h,w,h),128,128);
         }
-        var elites=read("elites");
-        chest=sample(elites.getSubimage(1024,512,512,512),128,128);
+        searchRoom=read("search-room");
+        dojo=read("stage-dojo");
+        var props=read("search-props");
+        int pw=props.getWidth()/3,ph=props.getHeight()/2;
+        for(int i=0;i<searchProps.length;i++)
+            searchProps[i]=sample(props.getSubimage(i%3*pw,i/3*ph,pw,ph),320,320);
+        chest=searchProps[5];
         loadPortrait(Loadout.Job.WARRIOR,"gpt-warrior",318,113,480);
         loadPortrait(Loadout.Job.ROGUE,"claude-rogue",237,12,550);
         loadPortrait(Loadout.Job.MAGE,"gemini-mage",251,65,488);
@@ -283,13 +291,17 @@ final class Art {
         for(int row=0;row<3;row++)
             sets[row][job]=sample(originals.getSubimage(0,row*h+3,originals.getWidth(),h-6),396,218);
 
-        var atlas=read(hero+"-techniques");
+        loadSheet(read(hero+"-techniques"),techniques[job]);
+        loadSheet(read(hero+"-forms"),forms[job]);
+    }
+
+    private void loadSheet(BufferedImage atlas,BufferedImage[] tiles){
         int[] x={0,atlas.getWidth()/3,atlas.getWidth()*2/3,atlas.getWidth()};
         int[] y={0,atlas.getHeight()/3,atlas.getHeight()*2/3,atlas.getHeight()};
         for(int i=0;i<9;i++){
             int col=i%3,row=i/3;
             var tile=atlas.getSubimage(x[col]+5,y[row]+5,x[col+1]-x[col]-10,y[row+1]-y[row]-10);
-            techniques[job][i]=tile;
+            tiles[i]=tile;
             // 小牌面先降采样一档，避免细线与高光在扇形旋转时闪烁。
             miniatures.put(tile,sample(tile,tile.getWidth()/2,tile.getHeight()/2));
         }

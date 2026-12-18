@@ -33,7 +33,8 @@ final class RaidRoute implements Serializable {
     }
     void leaveZone(){zone=null;onward();}
     boolean searching(){return zone!=null&&!loot.isEmpty()||title.equals("物资")||title.equals("锁门");}
-    int freeSearches(){return Math.max(0,3-Integer.bitCount(searched));}
+    int searchedCount(){return Integer.bitCount(searched);}
+    int freeSearches(){return Math.max(0,3-searchedCount());}
     String container="";
     int floor, threat;
     String danger(){
@@ -296,15 +297,18 @@ final class RaidRoute implements Serializable {
         out.add(new RaidAction(GROUP, "结束回合", fight.intent(), () -> combat(-1)));
     }
 
-    private void combat(int slot) {
+    // 训练场和远征共用出牌、敌方回合及致命伤结算。只有远征会转移物资。
+    void resolveTurn(int slot) {
         if (slot < 0) fight.end();
         else fight.play(slot);
         r.hp = fight.hp;
-        if (r.hp <= 0) {
-            if(!r.kit.revive(r)){r.finish(false);return;}
-            fight.restoreAfterFall(r.hp,slot<0);
-        }
-        if(fight.enemyHp<=0&&r.kit.has(1))r.hp=Math.min(r.maxHp,r.hp+5);
+        if(r.hp<=0&&r.kit.revive(r))fight.restoreAfterFall(r.hp,slot<0);
+        if(r.hp>0&&fight.enemyHp<=0&&r.kit.has(1))r.hp=fight.hp=Math.min(r.maxHp,r.hp+5);
+    }
+
+    private void combat(int slot) {
+        resolveTurn(slot);
+        if(r.hp<=0){r.finish(false);return;}
         if(zone!=null){
             if(fight.enemyHp<=0||fight.escaped)zone.finishDuel(this);
             return;
@@ -339,24 +343,32 @@ final class RaidRoute implements Serializable {
     }
 
     private static int skill(int job, int grade, Random random) {
-        if (grade == 1 && random.nextInt(3) == 0) return 26 + job;
-        return 2 + job * 8 + random.nextInt(2) * 4 + grade - 1;
+        if(grade==1){
+            int slot=random.nextInt(6);
+            return slot==4?26+job:slot==5?57+job:Forms.line(job,slot);
+        }
+        return Forms.line(job,random.nextInt(4))+grade-1;
     }
 
     private void offer(boolean elite) {
         int base = 2 + 8 * r.job;
-        int line = r.starter >= 26 ? base + 4 * r.rng.nextInt(2) : r.starter;
+        boolean support=!Forms.series(r.starter);
+        int line=support?Forms.line(r.job,r.rng.nextInt(4)):r.starter;
         for (RaidItem item : r.deck) {
             int id = item.code % 100;
-            if (id >= base && id < base + 8) line = id - (id - base) % 4;
+            if(Forms.series(id)&&RaidCards.job(id)==r.job)line=Forms.line(r.job,Forms.style(id));
         }
         rewards = new int[3];
-        if (!fought && !elite && r.starter >= 26) {
-            rewards[0] = base;
-            rewards[1] = base + 4;
+        if(!fought&&!elite&&support){
+            rewards[0]=r.starter>=57?Forms.line(r.job,2):base;
+            rewards[1]=rewards[0]+4;
         } else {
             if (!fought && !elite) line = r.starter;
-            rewards[0] = line + (elite ? 2 : 1);
+            // 同系列已有 B 牌时，第三层起优先补齐 A 牌，避免卡池扩充后难以成型。
+            int branch=line;
+            boolean advance=floor>=3&&r.deck.stream().anyMatch(i->i.code%100==branch+1)
+                    &&r.deck.stream().noneMatch(i->i.code%100==branch+2);
+            rewards[0] = line + (elite||advance ? 2 : 1);
             rewards[1] = elite && floor > 10 && r.rng.nextInt(5) == 0 ? line + 3
                     : different(r.job, 1);
         }
@@ -400,12 +412,17 @@ final class RaidRoute implements Serializable {
         info = "前三次搜索免费，之后每次 +5 威胁，强开另加 15";
     }
 
+    String containerName(int i){return containers[i];}
+    int searchCost(int i){
+        int extra=freeSearches()==0&&!bonusSearch()?5:0;
+        return extra+("保险箱".equals(containers[i])?15:0);
+    }
     private void searchActions(ArrayList<RaidAction> out) {
         for (int i = 0; i < containers.length; i++) {
             int index = i;
             String name = containers[i];
             boolean done = (searched & (1 << i)) != 0;
-            int danger = (freeSearches()==0&&!bonusSearch() ? 5 : 0) + ("保险箱".equals(name) ? 15 : 0);
+            int danger = searchCost(i);
             String type = switch (name) {
                 case "书架" -> "偏向实体牌";
                 case "药箱" -> "药品和卷轴";

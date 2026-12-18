@@ -82,16 +82,17 @@ final class RaidLobby {
         fill(g,alpha(DEEP,.81),cut(402,453,636,45,21));
         text(g,"从下方选一张加入牌组，另有 3 张打击和 3 张防御。",720,475,UI,20,BONE);
         int[] codes=r.starters();
-        for(int i=0;i<3;i++){
-            int code=codes[i],y=514+93*i;
-            boolean active=code==r.starter&&(v.ui.focus<FIRST+6||v.ui.focus>FIRST+8);
-            boolean hot=row(FIRST+6+i,326,y,788,83,active);
-            image(p.smallCard(code),340,y+9,113,65,active||hot?SUN:SEA);
-            left(RaidCards.name(code),477,y+24,220,25,SUN);
-            left(RaidCards.desc(code),477,y+58,488,20,BONE);
-            text(g,RaidCards.cost(code)+" 费",1003,y+42,UI,19,SEA);
-            line(g,alpha(hot?SUN:DIM,.54),1.4f,cut(1053,y+24,37,36,7));
-            text(g,""+(i+1),1072,y+42,NUM,20,hot?SUN:BONE);
+        for(int i=0;i<codes.length;i++){
+            int code=codes[i],x=i<3?72:732,y=510+94*(i%3);
+            boolean active=code==r.starter;
+            boolean hot=row(v.starterId(i),x,y,636,86,active);
+            image(p.smallCard(code),x+12,y+9,112,68,active||hot?SUN:SEA);
+            String style=Forms.series(code)?Forms.NAMES[r.job][Forms.style(code)]+"流":"辅助";
+            left(RaidCards.name(code),x+142,y+24,177,24,SUN);
+            left(style+"   ·   "+RaidCards.cost(code)+" 费",x+324,y+24,205,18,SEA);
+            left(RaidCards.desc(code),x+142,y+59,430,18,BONE);
+            line(g,alpha(hot?SUN:DIM,.54),1.4f,cut(x+582,y+24,37,36,7));
+            text(g,""+(i+1),x+600,y+42,NUM,20,hot?SUN:BONE);
         }
     }
 

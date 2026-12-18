@@ -122,6 +122,7 @@ final class RaidCardFace {
     // 牌面按语义断行，完整的条件、上限和特殊规则在详情和悬停时展示。
     private static String summary(int code){
         int n=RaidCards.base(code);
+        if(code%100>=33)return Forms.get(code%100).summary(n);
         String hit="造成"+n+"点伤害";
         return switch(code%100){
             case 2 -> hit+"\n施加2回合破甲";

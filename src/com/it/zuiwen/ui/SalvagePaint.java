@@ -137,42 +137,20 @@ final class SalvagePaint {
     }
     void drawSearch(Graphics2D canvas){
         g=canvas;
-        var m=v.r.route;
-        if(m.remaining()==0)containers(m);
-        else contents(m);
+        contents(v.r.route);
         g=null;
-    }
-    private void containers(RaidRoute m){
-        panel(46,115,395,567,GOLD,.06);
-        text(g,m.title.equals("锁门")?"封印宝库":"物资搜寻",244,173,BRUSH,46,GOLD);
-        rule(g,244,215,139);
-        glow(g,244,352,177,alpha(GOLD,.24));
-        g.drawImage(art.chest,117,235,255,255,null);
-        text(g,"免费搜索   "+m.freeSearches()+" / 3"+(m.bonusSearch()?"  + 1":""),244,514,KAI,27,TEAL);
-        words(m.warning(),244,560,353,19,DIM);
-        int n=v.actions.size()-1;
-        button(FIRST+n,"离开房间",244,627,252,GOLD);
-        for(int i=0;i<n;i++){
-            var a=v.actions.get(i);int x=472+i%2*469,y=115+i/2*196;
-            boolean done=a.run()==null;
-            boolean hot=!done&&hit(FIRST+i,x,y,449,175);
-            Color col=done?DIM:a.label().contains("保险箱")?WARN:GOLD;
-            panel(x,y,449,175,col,hot?.25:done?.01:.09);
-            String name=a.label().substring(a.label().indexOf("·")+1).trim();
-            if(name.equals("书架"))icon(g,"book",x+79,y+86,2.8,col);
-            else if(name.equals("药箱"))g.drawImage(art.wares[6],x+24,y+34,108,108,null);
-            else g.drawImage(name.equals("保险箱")?art.seal:art.chest,x+20,y+32,114,114,null);
-            text(g,a.label(),x+270,y+60,KAI,31,col);
-            words(a.detail(),x+270,y+115,300,19,done?DIM:BONE);
-        }
     }
     private void contents(RaidRoute m){
         int n=m.remaining(),total=0;
         for(int i=0;i<s.shown;i++)total+=m.find(i).value;
         if(s.scanning())ui.buttons.keySet().removeIf(id->id!=DECK);
-        panel(46,112,722,580,GOLD,.055);
+        boolean treasury=m.zone==null;
+        if(treasury){
+            glow(g,407,382,366,alpha(c(0x151126),.78));
+            rule(g,407,201,170);
+        }else panel(46,112,722,580,GOLD,.055);
         text(g,m.container==null?"战利品":m.container,407,169,BRUSH,44,GOLD);
-        words(s.scanning()?"正在搜索  "+s.shown+" / "+n:"剩余 "+n+" 件    ·    合计 "+total+" 金",407,221,611,21,BONE);
+        words(s.scanning()?"正在搜索  "+s.shown+" / "+n:"剩余 "+n+" 件    ·    合计 "+total+" 金",407,treasury?232:221,611,21,BONE);
         int w=Math.min(162,670/Math.max(1,n));
         for(int i=0;i<n;i++){
             int x=407-n*w/2+i*w+5,cx=x+(w-10)/2;
@@ -180,24 +158,34 @@ final class SalvagePaint {
                 RaidItem item=m.find(i);
                 Color rim=COLOR[tier(item)];
                 boolean hot=!s.scanning()&&hit(PICK+i,x,274,w-10,205);
-                panel(x,274,w-10,205,rim,s.pick==i||hot?.28:.1);
+                if(treasury)slot(cx,w,rim,s.pick==i,hot);
+                else panel(x,274,w-10,205,rim,s.pick==i||hot?.28:.1);
                 iconFor(item,cx,341,92);
                 words(name(item),cx,412,w-16,19,rim);
                 words(item.value+" 金",cx,448,w-16,19,BONE);
-                if(i==s.pick)gem(g,cx,274,8,GOLD);
+                if(!treasury&&i==s.pick)gem(g,cx,274,8,GOLD);
             }else{
-                panel(x,274,w-10,205,DIM,.04);
+                if(treasury)slot(cx,w,DIM,false,false);
+                else panel(x,274,w-10,205,DIM,.04);
                 text(g,"?",cx,378,NUM,54,DIM);
                 if(i==s.shown)rect(g,GOLD,x+5,289+(int)((ui.clock-s.start)%460)*175/460,w-20,2);
             }
         }
         double progress=s.scanning()?clamp((double)(ui.clock-s.start)/s.length(n)):1;
-        rect(g,BASE,101,546,612,9);
-        rect(g,TEAL,101,546,(int)(612*progress),9);
+        if(s.scanning()){
+            rect(g,BASE,101,546,612,9);
+            rect(g,TEAL,101,546,(int)(612*progress),9);
+        }else rule(g,407,546,289);
         words(s.scanning()?"搜索中   "+(int)(100*progress)+"%":"点选物品查看估价",407,587,560,20,TEAL);
         if(s.scanning())button(SKIP,"跳过 [空格]",407,641,229,GOLD);
         else words("放入背包后，按 I 可整理物品",407,640,603,19,DIM);
-        panel(793,112,600,580,GOLD,.06);
+        if(treasury){
+            Shape frame=TreasureRoom.arch(1093,105,300,610);
+            fill(g,grad(105,c(0x302947),557,c(0x100d1e)),frame);
+            line(g,alpha(GOLD,.83),1.6f,frame);
+            line(g,alpha(GOLD,.3),1,TreasureRoom.arch(1093,111,294,598));
+            gem(g,1093,106,8,GOLD);
+        }else panel(793,112,600,580,GOLD,.06);
         if(s.shown==0){
             icon(g,"crest",1093,335,3.8,DULL);
             text(g,"等待鉴定",1093,480,KAI,31,GOLD);
@@ -215,6 +203,13 @@ final class SalvagePaint {
         RaidText.effect(g,item.card()?item.profession()+"  ·  "+RaidCards.cost(item.code)+" 费    "+item.effect():item.effect(),
                 1093,522,536,52,19,true);
         if(!s.scanning())actions(0,955,586,276);
+    }
+    private void slot(int cx,int w,Color rim,boolean selected,boolean hot){
+        var edge=TreasureRoom.arch(cx,261,(w-10)/2,222);
+        fill(g,c(0x100d1e),edge);
+        fill(g,grad(261,alpha(rim,selected?.38:hot?.29:.16),210,alpha(rim,.04)),edge);
+        line(g,selected?GOLD:alpha(rim,hot?1:.66),selected?2.4f:1.4f,edge);
+        gem(g,cx,261,selected?9:5,selected?GOLD:rim);
     }
     private void burst(int rank,int x,int y){
         double age=ui.reduced?1:clamp((ui.clock-s.flash)/1050.);

@@ -21,16 +21,18 @@ final class RaidCards {
     };
 
     static String name(int code) {
-        return NAMES[code%100] + (code < 100 ? "" : "+" + code/100);
+        int id=code%100;
+        return (id>=33?Forms.get(id).name():NAMES[id]) + (code < 100 ? "" : "+" + code/100);
     }
 
     static int job(int code) {
         int id = code%100;
-        return id>=30?id-30:id < 2 || id==29 ? -1 : id >= 26 ? id-26 : (id-2)/8;
+        return id>=33?Forms.job(id):id>=30?id-30:id < 2 || id==29 ? -1 : id >= 26 ? id-26 : (id-2)/8;
     }
 
     enum Kind { ATTACK,SKILL,POWER,CURSE }
     static Kind kind(int code){
+        if(code%100>=33)return Forms.get(code%100).type();
         return switch(code%100){
             case 5,9,13,17,21,25 -> Kind.POWER;
             case 1,6,8,11,23,26,28 -> Kind.SKILL;
@@ -41,10 +43,11 @@ final class RaidCards {
 
     static int grade(int code) {
         int id = code%100;
-        return id>=30?3:id < 2 || id==29 ? 0 : id >= 26 ? 1 : 1+(id-2)%4;
+        return id>=33?Forms.grade(id):id>=30?3:id < 2 || id==29 ? 0 : id >= 26 ? 1 : 1+(id-2)%4;
     }
 
     static int cost(int code) {
+        if(code%100>=33)return Forms.get(code%100).cost();
         return switch (code%100) {
             case 4,5,9,13,16,17,20,21,24,25 -> 2;
             default -> 1;
@@ -52,15 +55,17 @@ final class RaidCards {
     }
 
     static boolean upgradable(int code) {
-        return code >= 0 && code < 300 && code%100 < BASE.length && BASE[code%100] > 0;
+        return code >= 0 && code < 300 && code%100 < 60 && base(code%100)>0;
     }
 
     static int base(int code) {
-        return BASE[code%100] + code/100;
+        int id=code%100;
+        return (id>=33?Forms.get(id).base():BASE[id]) + code/100;
     }
 
     static String desc(int code) {
         int n = base(code);
+        if(code%100>=33)return Forms.get(code%100).description(n);
         return switch (code%100) {
             case 0 -> "造成"+n+"点伤害";
             case 1,6 -> "获得"+n+"点护盾";

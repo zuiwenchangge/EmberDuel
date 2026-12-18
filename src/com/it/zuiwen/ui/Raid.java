@@ -127,7 +127,7 @@ final class Raid implements Serializable {
 
     private String entryError() {
         if(active) return "远征尚未结束";
-        if(starter!=2+8*job && starter!=6+8*job && starter!=26+job) return "请选择本职初始牌";
+        if(java.util.Arrays.stream(starters()).noneMatch(c->c==starter)) return "请选择本职初始牌";
         if(carry<0 || carry>1000 || (wanderer && carry!=0)) return "带入金币超限";
         if(bank<carry+fee()) return "余额不足以支付保费和携带金币";
         if(plannedRelics()>2)return "实体遗物最多带入两件，含背包与保险箱";
@@ -235,7 +235,12 @@ final class Raid implements Serializable {
 
     void actions(ArrayList<RaidAction> out) {
         int start=out.size();
-        if(!active) town(out);
+        if(!active){
+            town(out);
+            // 保留已有整备与仓库操作编号，扩展的开局选择附在末尾。
+            int[] codes=starters();
+            for(int n=3;n<codes.length;n++)starterChoice(out,codes[n]);
+        }
         else if(route.inventoryAllowed()) inventory(out);
         guard(out,start);
     }
@@ -274,9 +279,8 @@ final class Raid implements Serializable {
             choose(out,JOBS[k]+" · "+(HEALTH[k]+city.bonusHp(map))+"血",title(k)+" "+xp[k]+"经验 · "+TALENTS[k],
                     job==k,()->{job=k; starter=2+8*k;});
         }
-        for(int skill:starters()) {
-            choose(out,RaidCards.name(skill),"初始 C · 1费 · "+RaidCards.desc(skill),starter==skill,()->starter=skill);
-        }
+        int[] codes=starters();
+        for(int n=0;n<3;n++)starterChoice(out,codes[n]);
         choose(out,"常规远征","可带仓库资产 · 借用 6 格行囊 · 保险箱 "+capacity()+" 格",
             !wanderer,()->wanderer=false);
         choose(out,"流浪者远征","清空带入选择 · 免费借 12 格背包与 1 格箱",
@@ -350,7 +354,10 @@ final class Raid implements Serializable {
         }
     }
 
-    int[] starters(){return new int[]{2+8*job,6+8*job,26+job};}
+    int[] starters(){return new int[]{2+8*job,6+8*job,26+job,33+8*job,37+8*job,57+job};}
+    private void starterChoice(ArrayList<RaidAction> out,int skill){
+        choose(out,RaidCards.name(skill),"初始 C · "+RaidCards.cost(skill)+"费 · "+RaidCards.desc(skill),starter==skill,()->starter=skill);
+    }
 
     private void stage(ArrayList<RaidAction> out,RaidItem i,String slot,String error) {
         String prefix=switch(slot) {

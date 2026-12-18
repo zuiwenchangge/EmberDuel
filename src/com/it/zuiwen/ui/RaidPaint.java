@@ -85,11 +85,13 @@ final class RaidPaint {
             return;
         }
         g=canvas;r=v.r;
-        if(v.cityOpen&&r!=null)v.city.draw(g,art);
+        if(v.practice!=null&&!r.active)new PracticePaint(g,v,art).draw();
+        else if(v.cityOpen&&r!=null)v.city.draw(g,art);
         else if(v.deckOpen)RaidDeck.draw(g,v,art);
         else if(v.selecting())HeroSelect.draw(g,ui,v);
         else if(r!=null&&(v.homeVault||!r.active||v.spoils()))new RaidLobby(g,v,art).draw();
         else drawScene();
+        if(v.practice!=null&&v.practice.ended(r))new PracticePaint(g,v,art).report();
         if(v.guide)guide();
         if(v.pending!=null)confirm();
         if(!v.error.isEmpty()){
@@ -116,7 +118,8 @@ final class RaidPaint {
             g.scale(w/1440.,h/810.);
             g.setRenderingHints(canvas.getRenderingHints());
             r=motion.scene;
-            Stage.backdrop(g,art,r.map,true);
+            if(v.practice!=null)SceneCache.draw(g,art.dojo,0,0,1440,810);
+            else Stage.backdrop(g,art,r.map,true);
             new RaidBattle(g,v,art).draw();
             g.dispose();g=null;r=null;
             motion.painted=motion.visible();
@@ -130,8 +133,16 @@ final class RaidPaint {
     }
     private void drawScene(){
         boolean battle=v.battle();
+        if(!battle&&v.salvage.room()&&r.route.zone==null){
+            SceneCache.draw(g,art.searchRoom,0,0,1440,810);
+            BattleHeader.search(g,v,r,art);
+            new TreasureRoom(g,v,art).draw();
+            RelicIcon.raid(g,v,art,89,38);
+            return;
+        }
         if(battle){
-            Stage.backdrop(g,art,r.map,true);
+            if(v.practice!=null)SceneCache.draw(g,art.dojo,0,0,1440,810);
+            else Stage.backdrop(g,art,r.map,true);
             BattleScene.air(g,r.map,ui);
         }
         else{
@@ -280,7 +291,7 @@ final class RaidPaint {
     private void guide(){
         ui.buttons.clear();rect(g,alpha(INK,.9),0,0,1440,810);
         box(165,61,1110,680,GOLD,false);
-        text(g,"远征手记",720,124,BRUSH,48,GOLD);
+        text(g,v.practice==null?"远征手记":"训练手记",720,124,BRUSH,48,GOLD);
         String[][] rows={
             {"出发","确认角色后选 1 张初始牌，再选地图。没有收藏品和实体牌也能直接出发。"},
             {"搜寻","每间房免费搜 3 次。威胁 20 触发追猎，60 封锁付费传送，100 开始倒计时。"},
@@ -290,6 +301,16 @@ final class RaidPaint {
             {"撤离","第 5、10 层可以带走战利品，第 15 层需击败首领。阵亡仅保留保险箱与投保装备。"},
             {"牌库","常规出发可带 3 张实体牌，合计最多 5 点。D / C / B / A / S 分别占 1 / 1 / 2 / 3 / 5 点。"},
             {"区域","第 1、6、11、16 层选路前按 X 探索区域，按 P 使用探索牌。Esc 保存离开，按 E 续玩。"}
+        };
+        if(v.practice!=null)rows=new String[][]{
+            {"规则","训练不影响存档、战绩和库存。按 Esc 调整牌组，点击重来可以用相同的起手顺序再试。"},
+            {"出牌","点击手牌或按数字键出牌，攻击牌也可拖向敌人。按空格结束回合。"},
+            {"观察","悬停查看效果和伤害，按 D 查看牌组。左上方显示累计伤害与单回合最高伤害。"},
+            {"搭配","切换流派后点击卡牌可自由混搭。套用预设会重置练习牌组。"},
+            {"战士","狂怒流积怒后用碎岳爆发，蓄势流把增伤留给断金。"},
+            {"刺客","连击流将千袭留到第三张，飞刃流先储存飞刃再打出骤雨。"},
+            {"法师","雷鸣流放电能穿透护盾，星轨流积星后打出流星雨。"},
+            {"遗物","可试用一件遗物。贪婪魔戒按携带 3000 金计算。"}
         };
         if(r!=null&&r.active&&r.route.zone!=null)rows=new String[][]{
             {"移动","点击青色相邻地点移动，每次消耗 1 回合。可回头，已搜索的物品不会刷新。"},

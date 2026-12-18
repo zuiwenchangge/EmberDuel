@@ -5,7 +5,7 @@ import java.awt.geom.*;
 import static com.it.zuiwen.ui.Ink.*;
 import static com.it.zuiwen.ui.RaidView.*;
 
-/** 战斗顶栏。两翼透出场景，中央的回合徽记沿用所在章节的色调。 */
+/** 战斗和搜寻共用顶栏。两翼透出场景，中央徽记沿用所在章节的色调。 */
 final class BattleHeader {
     private static final Color INK=c(0x0c0b1b),PALE=c(0xffe7a7),ROSE=c(0xff9b87);
     private static final Color[] TONE={c(0x723643),c(0x29516e),c(0x543361)};
@@ -13,6 +13,34 @@ final class BattleHeader {
     private static final int Y=33;
 
     static void draw(Graphics2D g,RaidView v,Raid r,RaidFight f,Art art){
+        String place=v.practice!=null?"演武场":f.rival==null?location(r):r.route.zone.name+"  ·  决斗";
+        bar(g,v,r,art,f.hp,place,"第 "+f.round+" 回合");
+        action(g,v,DECK,958,134,"牌组 "+r.deck.size(),"D");
+        divider(g,1036);
+        action(g,v,BACK,1107,120,v.practice==null?"返回":"配牌","Esc");
+        divider(g,1178);
+        action(g,v,GUIDE,1246,112,"手记","H");
+        divider(g,1312);
+        action(g,v,ABANDON,1371,102,v.practice==null?"放弃":"重来","");
+    }
+    private static String location(Raid r){
+        return Raid.MAPS[r.map]+"  ·  第 "+r.route.floor+" 层";
+    }
+    static void search(Graphics2D g,RaidView v,Raid r,Art art){
+        var m=r.route;
+        String progress=m.remaining()>0?"搜寻结果":"已搜 "+m.searchedCount()+" / "+(v.actions.size()-1);
+        bar(g,v,r,art,r.hp,location(r),progress);
+        action(g,v,DECK,938,126,"牌组 "+r.deck.size(),"D");
+        divider(g,1004);
+        action(g,v,BAG,1058,102,"行囊","I");
+        divider(g,1112);
+        action(g,v,BACK,1166,102,"返回","Esc");
+        divider(g,1220);
+        action(g,v,GUIDE,1274,102,"玩法","H");
+        divider(g,1328);
+        action(g,v,ABANDON,1382,102,"放弃","");
+    }
+    private static void bar(Graphics2D g,RaidView v,Raid r,Art art,int hp,String place,String status){
         rect(g,new LinearGradientPaint(0,0,0,99,new float[]{0,.47f,.73f,1},
                 new Color[]{alpha(INK,.94),alpha(INK,.79),alpha(INK,.36),alpha(INK,0)}),0,0,1440,99);
         for(int side:new int[]{-1,1}){
@@ -23,11 +51,17 @@ final class BattleHeader {
             gem(q,213,63,4,PALE);
             q.dispose();
         }
-        crest(g,r,f);
+        crest(g,r,place,status);
         portrait(g,v,art,r.job);
         icon(g,"heart",100,Y,1.05,ROSE);
-        fitted(g,f.hp+" / "+r.maxHp,175,98,22,ROSE);
+        fitted(g,hp+" / "+r.maxHp,175,98,22,ROSE);
         divider(g,242);
+        if(v.practice!=null){
+            fitted(g,"伤害 "+v.practice.damage,309,114,19,PALE);
+            divider(g,378);
+            fitted(g,"单回合最高 "+v.practice.peak,467,162,18,c(0x91e5de));
+            return;
+        }
         coin(g,266);
         fitted(g,""+r.gold,322,78,22,PALE);
         divider(g,372);
@@ -35,14 +69,6 @@ final class BattleHeader {
         Color danger=route.threat>=60?ROSE:route.threat>=20?GOLD:c(0xc2d2e5);
         flame(g,396,danger);
         fitted(g,"威胁 "+route.threat+" · "+route.danger(),486,136,18,danger);
-
-        action(g,v,DECK,958,134,"牌组 "+r.deck.size(),"D");
-        divider(g,1036);
-        action(g,v,BACK,1107,120,"返回","Esc");
-        divider(g,1178);
-        action(g,v,GUIDE,1246,112,"手记","H");
-        divider(g,1312);
-        action(g,v,ABANDON,1371,102,"放弃","");
     }
     private static void fitted(Graphics2D g,String s,int x,int width,int size,Color color){
         while(size>12&&g.getFontMetrics(font(UI,size)).stringWidth(s)>width)size--;
@@ -80,7 +106,7 @@ final class BattleHeader {
         fill(q,INK,poly(1,-5,6,6,0,12,-5,6));
         gem(q,0,6,3,color);q.dispose();
     }
-    private static void crest(Graphics2D g,Raid r,RaidFight f){
+    private static void crest(Graphics2D g,Raid r,String place,String round){
         var q=(Graphics2D)g.create();
         q.translate(720,0);
         var shield=new Path2D.Double();
@@ -91,7 +117,6 @@ final class BattleHeader {
         line(q,alpha(INK,.7),7,shield);
         fill(q,grad(0,INK,89,TONE[r.map]),shield);
         line(q,grad(0,alpha(GOLD,.2),86,PALE),1.8f,shield);
-        String round="第 "+f.round+" 回合";
         int space=g.getFontMetrics(font(KAI,28)).stringWidth(round)/2+9;
         for(int side:new int[]{-1,1}){
             q.scale(side,1);
@@ -102,7 +127,6 @@ final class BattleHeader {
             gem(q,103,54,4,PALE);
             q.scale(side,1);
         }
-        String place=f.rival==null?Raid.MAPS[r.map]+"  ·  第 "+r.route.floor+" 层":r.route.zone.name+"  ·  决斗";
         text(q,place,0,21,UI,19,GOLD);
         text(q,round,0,53,KAI,28,BONE);
         glow(q,0,88,24,alpha(JEWEL[r.map],.55));
@@ -128,6 +152,11 @@ final class BattleHeader {
                 var top=cut(-6,-12,19,27,3);
                 fill(q,c(0x323052),top);line(q,ink,1.8f,top);
                 gem(q,3,1,5,PALE);
+            }
+            case BAG -> {
+                line(q,ink,2,new RoundRectangle2D.Double(-11,-9,22,21,6,6));
+                line(q,ink,2,new Arc2D.Double(-6,-14,12,10,0,180,Arc2D.OPEN));
+                line(q,ink,2,new Line2D.Double(-10,0,10,0));gem(q,0,1,4,ink);
             }
             case BACK -> {
                 q.setColor(ink);q.setStroke(new BasicStroke(2.8f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));

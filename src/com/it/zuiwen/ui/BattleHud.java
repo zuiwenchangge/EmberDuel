@@ -39,7 +39,7 @@ final class BattleHud {
     }
     void paint(){
         if(f.hp>0&&f.enemyHp>0)intent();
-        String enemy=f.rival==null?(r.route.hidden?City.BOSS[r.map]:Duel.foeName(f.foe)):
+        String enemy=f.dummy?"试炼石像":f.rival==null?(r.route.hidden?City.BOSS[r.map]:Duel.foeName(f.foe)):
                 r.route.zone.duelist.name()+" · "+r.route.zone.duelist.style();
         bar(false,HeroSelect.NAMES[r.job]+" · "+Raid.JOBS[r.job],f.hp,r.maxHp,f.shield);
         bar(true,enemy,f.enemyHp,f.enemyMax,f.enemyShield);

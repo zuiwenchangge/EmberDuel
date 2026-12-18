@@ -41,7 +41,10 @@ final class CombatMotion {
         target=dotOnly?FOE:strike?1440-origin:origin;
         tint=turn?dotOnly?(before.poison>0?MINT:FIRE):strike?(before.foe==Duel.QUEEN?CYAN:FIRE):CYAN:
                 switch(code){
-                    case 10,11,12,13,26,27,31 -> MINT;
+                    case 10,11,12,13,26,27,31,41,42,43,44,57,59 -> MINT;
+                    case 33,34,35,36 -> c(0xff484d);
+                    case 37,38,39,40,49,50,51,52 -> c(0xffdf67);
+                    case 45,46,47,48 -> c(0x83bbff);
                     case 18,19,20,21,32 -> FIRE;
                     case 1,6,8,9,22,23,24,25,28 -> CYAN;
                     default -> scene.job==0?c(0x63ffda):scene.job==1?c(0xffb54f):VIOLET;
